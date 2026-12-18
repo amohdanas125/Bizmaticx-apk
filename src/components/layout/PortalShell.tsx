@@ -33,7 +33,9 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { QuickThemePopover } from '@/components/theme/QuickThemePopover';
+import { CapacitorPushBridge } from '@/components/mobile/CapacitorPushBridge';
 import { BrandLogo } from './BrandLogo';
 import { CommandPalette } from './CommandPalette';
 import { NotificationBell } from './NotificationBell';
@@ -353,12 +355,16 @@ export function PortalShell({
   }, [user.role]);
 
   async function handleLogout() {
+    if (typeof window !== 'undefined' && Capacitor.isNativePlatform()) {
+      await fetch('/api/notifications/fcm', { method: 'DELETE' }).catch(() => {});
+    }
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.href = new URL('/login', window.location.origin).href;
   }
 
   return (
     <MotionConfig reducedMotion="user">
+      <CapacitorPushBridge userId={user.userId} />
       <div className="min-h-screen lg:flex lg:gap-4 lg:p-3.5">
         {/* Mobile Frosted Scrim */}
         {mobileOpen && (

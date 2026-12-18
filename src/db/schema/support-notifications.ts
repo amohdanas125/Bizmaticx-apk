@@ -110,3 +110,25 @@ export const pushSubscriptions = pgTable(
     index('push_subscriptions_user_idx').on(table.userId),
   ],
 );
+
+export const fcmDeviceTokens = pgTable(
+  'fcm_device_tokens',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    token: text('token').notNull(),
+    platform: text('platform').notNull().default('android'),
+    deviceLabel: text('device_label'),
+    soundEnabled: boolean('sound_enabled').notNull().default(true),
+    failureCount: integer('failure_count').notNull().default(0),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('fcm_device_tokens_user_token_uq').on(table.userId, table.token),
+    index('fcm_device_tokens_user_idx').on(table.userId),
+  ],
+);

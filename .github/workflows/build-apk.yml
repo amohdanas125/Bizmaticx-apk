@@ -1,0 +1,94 @@
+name: Build BizmaticX Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Live HTTPS URL loaded by the BizmaticX Android app'
+        required: false
+        default: 'https://bizmaticx-apk-theta.vercel.app'
+  push:
+    branches: [main]
+    paths:
+      - 'capacitor.config.ts'
+      - 'mobile-shell/**'
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    env:
+      CAPACITOR_SERVER_URL: ${{ github.event.inputs.server_url || 'https://bizmaticx-apk-theta.vercel.app' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses & install SDK 37
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
+
+      - name: Configure Firebase google-services.json (if secret provided)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            TRIMMED="$(printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n ')"
+            if printf '%s' "$TRIMMED" | grep -q '^{'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
+            fi
+            echo "FCM_CONFIGURED=true" >> "$GITHUB_ENV"
+          elif [ -f android/app/google-services.json ]; then
+            echo "FCM_CONFIGURED=true" >> "$GITHUB_ENV"
+          else
+            echo "FCM_CONFIGURED=false" >> "$GITHUB_ENV"
+            echo "::notice::GOOGLE_SERVICES_JSON not found; APK will build without background FCM until Firebase is added."
+          fi
+
+      - name: Sync Capacitor Android project
+        run: pnpm exec cap sync android
+
+      - name: Build BizmaticX APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BizmaticX-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Write build summary
+        run: |
+          echo "### BizmaticX Android APK Build Complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Server URL:** $CAPACITOR_SERVER_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Native Background Voice FCM:** ${FCM_CONFIGURED}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Artifact:** Download \`BizmaticX-android-apk\` from this workflow run and install \`app-debug.apk\` on Android." >> "$GITHUB_STEP_SUMMARY"

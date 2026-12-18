@@ -12,6 +12,8 @@ out/
 .env.*.local
 *firebase*adminsdk*.json
 *.pem
+*.jks
+*.keystore
 
 # TypeScript incremental cache
 *.tsbuildinfo

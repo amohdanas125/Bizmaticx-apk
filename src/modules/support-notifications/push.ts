@@ -2,12 +2,14 @@ import { and, eq, inArray, or } from 'drizzle-orm';
 import { sendNotification, setVapidDetails } from 'web-push';
 import type { AppDatabase, DbExecutor } from '@/db';
 import {
+  fcmDeviceTokens,
   pushSubscriptions,
   userClientAssignments,
   users,
 } from '@/db/schema';
 import { getVapidEnv } from '@/lib/env';
 import type { AuthContext } from '@/modules/identity-access/types';
+import { sendFcmPushToUsers } from './fcm';
 
 export const VOICE_ALERT_MODES = ['bilingual', 'en', 'hi', 'chime'] as const;
 export type VoiceAlertMode = (typeof VOICE_ALERT_MODES)[number];
@@ -40,6 +42,7 @@ export interface PushStatusView {
   vapidPublicKey: string | null;
   pushConfigured: boolean;
   subscriptionCount: number;
+  nativeDeviceCount: number;
   soundEnabled: boolean;
   voiceMode: VoiceAlertMode;
 }
@@ -49,7 +52,7 @@ export async function getPushStatusForUser(
   ctx: AuthContext,
 ): Promise<PushStatusView> {
   const vapid = getVapidEnv();
-  const [rows, [userRow]] = await Promise.all([
+  const [rows, fcmRows, [userRow]] = await Promise.all([
     db
       .select({
         id: pushSubscriptions.id,
@@ -58,17 +61,26 @@ export async function getPushStatusForUser(
       .from(pushSubscriptions)
       .where(eq(pushSubscriptions.userId, ctx.userId)),
     db
+      .select({
+        id: fcmDeviceTokens.id,
+        soundEnabled: fcmDeviceTokens.soundEnabled,
+      })
+      .from(fcmDeviceTokens)
+      .where(eq(fcmDeviceTokens.userId, ctx.userId)),
+    db
       .select({ voiceAlertMode: users.voiceAlertMode })
       .from(users)
       .where(eq(users.id, ctx.userId))
       .limit(1),
   ]);
 
+  const combinedDevices = [...rows, ...fcmRows];
   return {
     vapidPublicKey: vapid.publicKey,
     pushConfigured: vapid.isConfigured,
     subscriptionCount: rows.length,
-    soundEnabled: rows.length === 0 ? true : rows.some((r) => r.soundEnabled),
+    nativeDeviceCount: fcmRows.length,
+    soundEnabled: combinedDevices.length === 0 ? true : combinedDevices.some((r) => r.soundEnabled),
     voiceMode: normalizeVoiceAlertMode(userRow?.voiceAlertMode),
   };
 }
@@ -124,12 +136,19 @@ export async function updatePushSoundPreference(
 
   let updatedCount = 0;
   if (typeof input.soundEnabled === 'boolean') {
-    const rows = await db
-      .update(pushSubscriptions)
-      .set({ soundEnabled: input.soundEnabled, updatedAt: new Date() })
-      .where(eq(pushSubscriptions.userId, ctx.userId))
-      .returning({ id: pushSubscriptions.id });
-    updatedCount = rows.length;
+    const [webRows, fcmRows] = await Promise.all([
+      db
+        .update(pushSubscriptions)
+        .set({ soundEnabled: input.soundEnabled, updatedAt: new Date() })
+        .where(eq(pushSubscriptions.userId, ctx.userId))
+        .returning({ id: pushSubscriptions.id }),
+      db
+        .update(fcmDeviceTokens)
+        .set({ soundEnabled: input.soundEnabled, updatedAt: new Date() })
+        .where(eq(fcmDeviceTokens.userId, ctx.userId))
+        .returning({ id: fcmDeviceTokens.id }),
+    ]);
+    updatedCount = webRows.length + fcmRows.length;
   }
 
   if (input.voiceMode) {
@@ -173,14 +192,23 @@ export async function sendWebPushToUsers(
   userIds: readonly string[],
   payload: PushPayloadInput,
 ): Promise<PushSendSummary> {
-  const vapid = getVapidEnv();
-  if (!vapid.isConfigured || !vapid.publicKey || !vapid.privateKey) {
-    return { attempted: 0, sent: 0, removedExpired: 0, failed: 0, configured: false };
-  }
-
   const uniqueUserIds = Array.from(new Set(userIds.filter(Boolean)));
   if (uniqueUserIds.length === 0) {
     return { attempted: 0, sent: 0, removedExpired: 0, failed: 0, configured: true };
+  }
+
+  const fcmPromise = sendFcmPushToUsers(db, uniqueUserIds, payload).catch(() => ({
+    attempted: 0,
+    sent: 0,
+    removedExpired: 0,
+    failed: 0,
+    configured: false,
+  }));
+
+  const vapid = getVapidEnv();
+  if (!vapid.isConfigured || !vapid.publicKey || !vapid.privateKey) {
+    const fcmRes = await fcmPromise;
+    return fcmRes;
   }
 
   const subs = await db
@@ -189,7 +217,14 @@ export async function sendWebPushToUsers(
     .where(inArray(pushSubscriptions.userId, uniqueUserIds));
 
   if (subs.length === 0) {
-    return { attempted: 0, sent: 0, removedExpired: 0, failed: 0, configured: true };
+    const fcmRes = await fcmPromise;
+    return {
+      attempted: fcmRes.attempted,
+      sent: fcmRes.sent,
+      removedExpired: fcmRes.removedExpired,
+      failed: fcmRes.failed,
+      configured: true,
+    };
   }
 
   setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
@@ -198,57 +233,60 @@ export async function sendWebPushToUsers(
   let removedExpired = 0;
   let failed = 0;
 
-  await Promise.all(
-    subs.map(async (sub) => {
-      const bodyJson = JSON.stringify({
-        title: payload.title,
-        body: payload.body,
-        url: payload.url ?? '/dashboard',
-        tag: payload.tag ?? 'bizmaticx-alert',
-        requireInteraction: payload.requireInteraction ?? false,
-        silent: !sub.soundEnabled,
-        soundCue: payload.soundCue ?? 'chime',
-        voiceCue: payload.voiceCue ?? null,
-      });
+  const [, fcmRes] = await Promise.all([
+    Promise.all(
+      subs.map(async (sub) => {
+        const bodyJson = JSON.stringify({
+          title: payload.title,
+          body: payload.body,
+          url: payload.url ?? '/dashboard',
+          tag: payload.tag ?? 'bizmaticx-alert',
+          requireInteraction: payload.requireInteraction ?? false,
+          silent: !sub.soundEnabled,
+          soundCue: payload.soundCue ?? 'chime',
+          voiceCue: payload.voiceCue ?? null,
+        });
 
-      try {
-        await sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: { p256dh: sub.p256dh, auth: sub.auth },
-          },
-          bodyJson,
-          { TTL: 86_400 },
-        );
-        sent += 1;
-        await db
-          .update(pushSubscriptions)
-          .set({ failureCount: 0, lastSuccessAt: new Date(), updatedAt: new Date() })
-          .where(eq(pushSubscriptions.id, sub.id));
-      } catch (err) {
-        const statusCode =
-          err && typeof err === 'object' && 'statusCode' in err
-            ? Number((err as { statusCode?: unknown }).statusCode)
-            : 0;
-        if (statusCode === 404 || statusCode === 410) {
-          removedExpired += 1;
-          await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));
-        } else {
-          failed += 1;
+        try {
+          await sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            bodyJson,
+            { TTL: 86_400 },
+          );
+          sent += 1;
           await db
             .update(pushSubscriptions)
-            .set({ failureCount: sub.failureCount + 1, updatedAt: new Date() })
+            .set({ failureCount: 0, lastSuccessAt: new Date(), updatedAt: new Date() })
             .where(eq(pushSubscriptions.id, sub.id));
+        } catch (err) {
+          const statusCode =
+            err && typeof err === 'object' && 'statusCode' in err
+              ? Number((err as { statusCode?: unknown }).statusCode)
+              : 0;
+          if (statusCode === 404 || statusCode === 410) {
+            removedExpired += 1;
+            await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));
+          } else {
+            failed += 1;
+            await db
+              .update(pushSubscriptions)
+              .set({ failureCount: sub.failureCount + 1, updatedAt: new Date() })
+              .where(eq(pushSubscriptions.id, sub.id));
+          }
         }
-      }
-    }),
-  );
+      }),
+    ),
+    fcmPromise,
+  ]);
 
   return {
-    attempted: subs.length,
-    sent,
-    removedExpired,
-    failed,
+    attempted: subs.length + fcmRes.attempted,
+    sent: sent + fcmRes.sent,
+    removedExpired: removedExpired + fcmRes.removedExpired,
+    failed: failed + fcmRes.failed,
     configured: true,
   };
 }

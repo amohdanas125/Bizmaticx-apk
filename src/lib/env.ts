@@ -108,3 +108,48 @@ export function getAppBaseUrl(): string {
   if (!raw) return 'http://localhost:3000';
   return raw.replace(/\/+$/, '');
 }
+
+export interface FirebaseMessagingEnv {
+  projectId: string | null;
+  clientEmail: string | null;
+  privateKey: string | null;
+  isConfigured: boolean;
+}
+
+export function getFirebaseMessagingEnv(): FirebaseMessagingEnv {
+  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson) as {
+        project_id?: unknown;
+        client_email?: unknown;
+        private_key?: unknown;
+      };
+      const projectId =
+        typeof parsed.project_id === 'string' ? parsed.project_id.trim() || null : null;
+      const clientEmail =
+        typeof parsed.client_email === 'string' ? parsed.client_email.trim() || null : null;
+      const privateKey =
+        typeof parsed.private_key === 'string'
+          ? parsed.private_key.replace(/\\n/g, '\n').trim() || null
+          : null;
+      if (projectId && clientEmail && privateKey) {
+        return { projectId, clientEmail, privateKey, isConfigured: true };
+      }
+    } catch {
+      // Fall back to individual env variables if JSON is malformed
+    }
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || null;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim() || null;
+  const privateKeyRaw = process.env.FIREBASE_PRIVATE_KEY?.trim() || null;
+  const privateKey = privateKeyRaw ? privateKeyRaw.replace(/\\n/g, '\n') : null;
+
+  return {
+    projectId,
+    clientEmail,
+    privateKey,
+    isConfigured: Boolean(projectId && clientEmail && privateKey),
+  };
+}

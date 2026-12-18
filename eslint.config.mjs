@@ -10,7 +10,15 @@ const eslintConfig = [
   ...nextVitals,
   ...nextTs,
   {
-    ignores: ['.next/**', 'drizzle/**', 'node_modules/**', 'playwright-report/**', 'test-results/**'],
+    ignores: [
+      '.next/**',
+      'android/**',
+      'mobile-shell/**',
+      'drizzle/**',
+      'node_modules/**',
+      'playwright-report/**',
+      'test-results/**',
+    ],
   },
 ];
 

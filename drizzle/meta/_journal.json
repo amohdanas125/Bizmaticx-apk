@@ -127,6 +127,13 @@
       "when": 1797609984306,
       "tag": "0017_great_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797613682353,
+      "tag": "0018_clumsy_marrow",
+      "breakpoints": true
     }
   ]
 }

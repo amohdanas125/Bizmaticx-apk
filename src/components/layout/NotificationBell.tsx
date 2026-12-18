@@ -28,6 +28,7 @@ interface PushStatusResponse {
   vapidPublicKey: string | null;
   pushConfigured: boolean;
   subscriptionCount: number;
+  nativeDeviceCount?: number;
   soundEnabled: boolean;
   voiceMode: VoiceAlertMode;
 }
@@ -112,7 +113,7 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
       if (res.ok && json.data) {
         const status = json.data as PushStatusResponse;
         setPushStatus(status);
-        if (status.subscriptionCount > 0) {
+        if (status.subscriptionCount > 0 || (status.nativeDeviceCount ?? 0) > 0) {
           setLocalSoundEnabled(status.soundEnabled);
         }
         if (status.voiceMode) {
@@ -150,9 +151,9 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
         if (ok && json.data) {
           const status = json.data as PushStatusResponse;
           setPushStatus(status);
-          setLocalSoundEnabled(
-            status.subscriptionCount > 0 ? status.soundEnabled : saved.soundEnabled,
-          );
+          const hasRegisteredDevice =
+            status.subscriptionCount > 0 || (status.nativeDeviceCount ?? 0) > 0;
+          setLocalSoundEnabled(hasRegisteredDevice ? status.soundEnabled : saved.soundEnabled);
           setVoiceMode(status.voiceMode ?? saved.voiceMode);
         } else {
           setLocalSoundEnabled(saved.soundEnabled);
@@ -181,18 +182,25 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
       }
     }
 
+    function handleRefreshEvent() {
+      void loadFeed(false);
+      void loadPushStatus();
+    }
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
     }
+    window.addEventListener('bizmaticx:refresh-notifications', handleRefreshEvent);
 
     return () => {
       active = false;
       window.clearInterval(interval);
+      window.removeEventListener('bizmaticx:refresh-notifications', handleRefreshEvent);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
-  }, [loadFeed]);
+  }, [loadFeed, loadPushStatus]);
 
   async function handleToggle() {
     const nextOpen = !open;
@@ -294,7 +302,7 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
     if (next) {
       void playNotificationChime('chime');
     }
-    if ((pushStatus?.subscriptionCount ?? 0) > 0) {
+    if ((pushStatus?.subscriptionCount ?? 0) > 0 || (pushStatus?.nativeDeviceCount ?? 0) > 0) {
       await fetch('/api/notifications/push', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -348,7 +356,8 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
   }
 
   const badgeCount = feed?.totalBadgeCount ?? 0;
-  const hasPushSubscribed = (pushStatus?.subscriptionCount ?? 0) > 0;
+  const hasPushSubscribed =
+    (pushStatus?.subscriptionCount ?? 0) > 0 || (pushStatus?.nativeDeviceCount ?? 0) > 0;
 
   return (
     <div className="relative">
