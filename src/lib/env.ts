@@ -1,0 +1,110 @@
+import crypto from 'node:crypto';
+import { z } from 'zod';
+
+const DatabaseEnvSchema = z.object({
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+});
+
+const AuthSecretSchema = z.object({
+  AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
+});
+
+const MfaKeySchema = z.object({
+  MFA_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, 'MFA_ENCRYPTION_KEY must be a 64-char hex string (32 bytes)'),
+});
+
+const BootstrapAdminSchema = z.object({
+  BOOTSTRAP_ADMIN_NAME: z.string().trim().min(2).default('BizmaticX Owner'),
+  BOOTSTRAP_ADMIN_EMAIL: z.string().trim().email('BOOTSTRAP_ADMIN_EMAIL must be a valid email'),
+  BOOTSTRAP_ADMIN_PASSWORD: z
+    .string()
+    .min(10, 'BOOTSTRAP_ADMIN_PASSWORD must be at least 10 characters'),
+});
+
+const LEGACY_PG_SSL_MODES = new Set(['prefer', 'require', 'verify-ca']);
+
+/**
+ * Normalizes legacy PostgreSQL `sslmode` values (`prefer`, `require`, `verify-ca`) to
+ * `verify-full` so pg-connection-string preserves identical TLS verification without emitting
+ * Node security warnings unless `uselibpqcompat=true` is explicitly requested.
+ */
+export function normalizePostgresSslMode(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      return rawUrl;
+    }
+    const useLibpqCompat = parsed.searchParams.get('uselibpqcompat')?.toLowerCase();
+    const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+    if (useLibpqCompat !== 'true' && sslMode && LEGACY_PG_SSL_MODES.has(sslMode)) {
+      parsed.searchParams.set('sslmode', 'verify-full');
+      return parsed.toString();
+    }
+  } catch {
+    return rawUrl;
+  }
+  return rawUrl;
+}
+
+export function getDatabaseUrl(): string {
+  return normalizePostgresSslMode(DatabaseEnvSchema.parse(process.env).DATABASE_URL);
+}
+
+export function getAuthSecret(): string {
+  return AuthSecretSchema.parse(process.env).AUTH_SECRET;
+}
+
+export function getMfaEncryptionKey(): Buffer {
+  const hex = MfaKeySchema.parse(process.env).MFA_ENCRYPTION_KEY;
+  return Buffer.from(hex, 'hex');
+}
+
+export function getBootstrapAdminEnv() {
+  return BootstrapAdminSchema.parse(process.env);
+}
+
+export function getPaymentGatewayEnv() {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || null;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || null;
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || null;
+  const rawAuthSecret = process.env.AUTH_SECRET?.trim();
+  const derivedSandboxSecret = rawAuthSecret
+    ? crypto.createHmac('sha256', rawAuthSecret).update('bizmaticx-sandbox-gateway').digest('hex')
+    : null;
+  const sandboxSecret =
+    process.env.PAYMENT_GATEWAY_SANDBOX_SECRET?.trim() ||
+    derivedSandboxSecret ||
+    (process.env.NODE_ENV === 'production' ? null : 'bizmaticx-sandbox-dev-secret-2026');
+
+  const isLiveConfigured = Boolean(keyId && keySecret);
+  return {
+    provider: (isLiveConfigured ? 'razorpay' : 'sandbox') as 'razorpay' | 'sandbox',
+    keyId: keyId ?? 'rzp_test_sandbox',
+    keySecret: keySecret ?? sandboxSecret,
+    webhookSecret: webhookSecret ?? (isLiveConfigured ? null : sandboxSecret),
+  };
+}
+
+export function getVapidEnv() {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null;
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || null;
+  const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:owner@bizmaticx.com';
+  return {
+    publicKey,
+    privateKey,
+    subject,
+    isConfigured: Boolean(publicKey && privateKey),
+  };
+}
+
+export function getCronSecret(): string | null {
+  return process.env.CRON_SECRET?.trim() || null;
+}
+
+export function getAppBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!raw) return 'http://localhost:3000';
+  return raw.replace(/\/+$/, '');
+}

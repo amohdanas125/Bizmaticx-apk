@@ -1,0 +1,2 @@
+ALTER TABLE "client_contracts" ADD COLUMN "included_ad_budget_paise" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "packages" ADD COLUMN "included_ad_budget_paise" bigint DEFAULT 0 NOT NULL;

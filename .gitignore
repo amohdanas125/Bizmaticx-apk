@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.*.local
+*firebase*adminsdk*.json
+*.pem
+
+# TypeScript incremental cache
+*.tsbuildinfo
+
+# Testing & coverage
+coverage/
+playwright-report/
+test-results/
+
+# Local dev storage fallback
+.local-storage/
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log

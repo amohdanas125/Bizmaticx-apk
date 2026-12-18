@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "voice_alert_mode" text DEFAULT 'bilingual' NOT NULL;
