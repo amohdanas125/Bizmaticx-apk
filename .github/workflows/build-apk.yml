@@ -70,6 +70,26 @@ jobs:
             else
               printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
             fi
+            node -e '
+              const fs = require("fs");
+              let data;
+              try {
+                data = JSON.parse(fs.readFileSync("android/app/google-services.json", "utf8"));
+              } catch (e) {
+                console.log("::error::GOOGLE_SERVICES_JSON is not valid JSON: " + e.message);
+                process.exit(1);
+              }
+              if (data.type === "service_account") {
+                console.log("::error::GOOGLE_SERVICES_JSON contains a Firebase Admin Service Account key instead of Android google-services.json! Put the Admin SDK key in Vercel FIREBASE_SERVICE_ACCOUNT_JSON and download google-services.json from Firebase Project Settings > Your apps > Android app.");
+                process.exit(1);
+              }
+              const pkgNames = (data.client || []).map((c) => c?.client_info?.android_client_info?.package_name).filter(Boolean);
+              if (!pkgNames.includes("com.bizmaticx.portal")) {
+                console.log("::error::google-services.json package_name mismatch! Found [" + pkgNames.join(", ") + "] instead of com.bizmaticx.portal.");
+                process.exit(1);
+              }
+              console.log("Validated google-services.json for com.bizmaticx.portal");
+            '
             echo "FCM_CONFIGURED=true" >> "$GITHUB_ENV"
           elif [ -f android/app/google-services.json ]; then
             echo "FCM_CONFIGURED=true" >> "$GITHUB_ENV"
@@ -85,7 +105,16 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          if ! ./gradlew assembleDebug --no-daemon > gradle.log 2>&1; then
+            cat gradle.log
+            ERR="$(grep -E -A 6 '^\* What went wrong:|FAILURE:' gradle.log | head -n 14 | tr '\n' ' ' | sed 's/  */ /g')"
+            if [ -z "$ERR" ]; then
+              ERR="$(tail -n 15 gradle.log | tr '\n' ' ' | sed 's/  */ /g')"
+            fi
+            echo "::error::Gradle failed: $ERR"
+            exit 1
+          fi
+          cat gradle.log
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
