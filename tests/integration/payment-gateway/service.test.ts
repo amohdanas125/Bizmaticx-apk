@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auditLogs, notifications, payments } from '@/db/schema';
 import { getPaymentGatewayEnv } from '@/lib/env';
 import { createInvoice, getInvoiceById } from '@/modules/billing-payments/service';
@@ -12,7 +12,7 @@ import {
   loginWithCredentials,
   seedOwnerAccount,
 } from '@/modules/identity-access/service';
-import { signWebhookBody } from '@/modules/payment-gateway/provider';
+import { signCashfreeWebhookPayload } from '@/modules/payment-gateway/provider';
 import {
   completeSandboxGatewayOrder,
   createGatewayOrder,
@@ -30,6 +30,8 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     await handle.close();
   });
 
@@ -180,7 +182,7 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
     expect(clientNotifs.some((n) => n.type === 'payment_confirmed')).toBe(true);
   });
 
-  it('rejects unsigned/tampered webhooks and prevents duplicate collections on replay', async () => {
+  it('rejects unsigned/tampered Cashfree webhooks and prevents duplicate collections on replay', async () => {
     const { ownerCtx, clientACtx, invoiceA } = await setupActorsAndInvoice();
     const session = await createGatewayOrder(handle.db, clientACtx, {
       invoiceId: invoiceA.id,
@@ -188,17 +190,20 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
     });
 
     const webhookSecret = getPaymentGatewayEnv().webhookSecret!;
+    const webhookTimestamp = '1797847500';
 
     const tamperedBody = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: {
+          order_id: session.order.providerOrderId,
+          order_amount: 12999.0,
+          order_currency: 'INR',
+        },
         payment: {
-          entity: {
-            id: 'pay_rzp_tampered',
-            order_id: session.order.providerOrderId,
-            amount: 100,
-            status: 'captured',
-          },
+          cf_payment_id: 'cf_pay_tampered',
+          payment_status: 'SUCCESS',
+          payment_amount: 1.0,
         },
       },
     });
@@ -207,40 +212,55 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
     await expect(
       processGatewayWebhook(handle.db, {
         rawBody: tamperedBody,
-        signatureHeader: 'deadbeefdeadbeefdeadbeefdeadbeef',
+        signatureHeader: 'aW52YWxpZHNpZ25hdHVyZQ==',
+        timestampHeader: webhookTimestamp,
         eventIdHeader: 'evt_bad_sig',
       }),
     ).rejects.toMatchObject({ status: 401 });
 
+    // Missing timestamp rejected cleanly with 401
+    const tamperedSig = signCashfreeWebhookPayload(tamperedBody, webhookTimestamp, webhookSecret);
+    await expect(
+      processGatewayWebhook(handle.db, {
+        rawBody: tamperedBody,
+        signatureHeader: tamperedSig,
+        timestampHeader: null,
+        eventIdHeader: 'evt_missing_ts',
+      }),
+    ).rejects.toMatchObject({ status: 401 });
+
     // Valid signature on amount-mismatched payload marks failed & does not credit invoice
-    const tamperedSig = signWebhookBody(tamperedBody, webhookSecret);
     const mismatchRes = await processGatewayWebhook(handle.db, {
       rawBody: tamperedBody,
       signatureHeader: tamperedSig,
+      timestampHeader: webhookTimestamp,
       eventIdHeader: 'evt_tampered_amount',
     });
     expect(mismatchRes.processingStatus).toBe('failed');
     expect((await getInvoiceById(handle.db, ownerCtx, invoiceA.id)).paidPaise).toBe(0);
 
-    // Legit full webhook capture settles invoice cleanly
+    // Legit full Cashfree PAYMENT_SUCCESS_WEBHOOK settles invoice cleanly
     const validBody = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: {
+          order_id: session.order.providerOrderId,
+          order_amount: 12999.0,
+          order_currency: 'INR',
+        },
         payment: {
-          entity: {
-            id: 'pay_rzp_legit_001',
-            order_id: session.order.providerOrderId,
-            amount: 1299900,
-            status: 'captured',
-          },
+          cf_payment_id: 'cf_pay_legit_001',
+          payment_status: 'SUCCESS',
+          payment_amount: 12999.0,
         },
       },
     });
-    const validSig = signWebhookBody(validBody, webhookSecret);
+    const validSig = signCashfreeWebhookPayload(validBody, webhookTimestamp, webhookSecret);
 
     const firstWebhook = await processGatewayWebhook(handle.db, {
       rawBody: validBody,
       signatureHeader: validSig,
+      timestampHeader: webhookTimestamp,
       eventIdHeader: 'evt_legit_001',
     });
     expect(firstWebhook.processingStatus).toBe('processed');
@@ -256,6 +276,7 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
     const replaySameEvt = await processGatewayWebhook(handle.db, {
       rawBody: validBody,
       signatureHeader: validSig,
+      timestampHeader: webhookTimestamp,
       eventIdHeader: 'evt_legit_001',
     });
     expect(replaySameEvt.duplicate).toBe(true);
@@ -264,6 +285,7 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
     const replayNewEvt = await processGatewayWebhook(handle.db, {
       rawBody: validBody,
       signatureHeader: validSig,
+      timestampHeader: webhookTimestamp,
       eventIdHeader: 'evt_legit_002_retry',
     });
     expect(replayNewEvt.duplicate).toBe(true);
@@ -272,6 +294,68 @@ describe('payment-gateway/service (PGlite PostgreSQL)', () => {
     const allPayments = await handle.db.select().from(payments);
     expect(allPayments.length).toBe(1);
     expect(allPayments[0].mode).toBe('gateway');
-    expect(allPayments[0].reference).toBe('pay_rzp_legit_001');
+    expect(allPayments[0].reference).toBe('cf_pay_legit_001');
+  });
+
+  it('creates and server-verifies live Cashfree order cleanly via PG API', async () => {
+    vi.stubEnv('CASHFREE_APP_ID', 'CF_APP_LIVE_TEST');
+    vi.stubEnv('CASHFREE_SECRET_KEY', 'cfsk_secret_live_test');
+    vi.stubEnv('CASHFREE_ENV', 'sandbox');
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            order_id: 'cf_bmx_live_order_99',
+            payment_session_id: 'session_cf_99',
+            order_status: 'ACTIVE',
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            order_id: 'cf_bmx_live_order_99',
+            order_amount: 12999.0,
+            order_currency: 'INR',
+            order_status: 'PAID',
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              cf_payment_id: '5544332211',
+              payment_status: 'SUCCESS',
+              payment_amount: 12999.0,
+            },
+          ]),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { ownerCtx, clientACtx, invoiceA } = await setupActorsAndInvoice();
+    const session = await createGatewayOrder(handle.db, clientACtx, {
+      invoiceId: invoiceA.id,
+      amountPaise: 1299900,
+    });
+    expect(session.order.provider).toBe('cashfree');
+    expect(session.checkout.provider).toBe('cashfree');
+    expect(session.checkout.paymentSessionId).toBe('session_cf_99');
+
+    const captured = await verifyAndCaptureGatewayPayment(handle.db, clientACtx, {
+      orderId: session.order.providerOrderId,
+    });
+    expect(captured.alreadySettled).toBe(false);
+    expect(captured.order.status).toBe('captured');
+    expect(captured.order.providerPaymentId).toBe('5544332211');
+
+    const paidInvoice = await getInvoiceById(handle.db, ownerCtx, invoiceA.id);
+    expect(paidInvoice.status).toBe('paid');
   });
 });

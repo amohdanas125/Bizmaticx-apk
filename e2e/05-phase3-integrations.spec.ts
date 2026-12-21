@@ -77,10 +77,13 @@ test.describe('E2E: Phase 3 Integrations (Online Payment Gateway, Reminders Queu
     expect(acctCsv).toContain('Sales Invoice');
     expect(acctCsv).toContain('E2E Zenith Retail');
 
-    // Unsigned / invalid webhook signature is rejected with 401 before mutation
+    // Unsigned / invalid Cashfree webhook signature is rejected with 401 before mutation
     const badWebhookRes = await page.request.post('/api/payments/gateway/webhook', {
-      headers: { 'x-razorpay-signature': '0000000000000000' },
-      data: { event: 'payment.captured' },
+      headers: {
+        'x-webhook-signature': 'aW52YWxpZHNpZ25hdHVyZQ==',
+        'x-webhook-timestamp': '1797847500',
+      },
+      data: { type: 'PAYMENT_SUCCESS_WEBHOOK' },
     });
     expect(badWebhookRes.status()).toBe(401);
 

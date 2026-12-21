@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
   server: {
     url: serverUrl,
     cleartext: serverUrl.startsWith('http://'),
-    allowNavigation: ['bizmaticx-apk-theta.vercel.app', '*.razorpay.com'],
+    allowNavigation: ['bizmaticx-apk-theta.vercel.app', '*.cashfree.com'],
   },
   android: {
     allowMixedContent: false,

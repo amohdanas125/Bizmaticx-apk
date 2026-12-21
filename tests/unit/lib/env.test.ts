@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { normalizePostgresSslMode } from '@/lib/env';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getPaymentGatewayEnv, normalizePostgresSslMode } from '@/lib/env';
 
 describe('normalizePostgresSslMode', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('upgrades prefer, require, and verify-ca to verify-full when uselibpqcompat is absent', () => {
     expect(
       normalizePostgresSslMode(
@@ -31,5 +35,26 @@ describe('normalizePostgresSslMode', () => {
 
     const localUrl = 'postgresql://postgres:postgres@localhost:5432/app';
     expect(normalizePostgresSslMode(localUrl)).toBe(localUrl);
+  });
+
+  it('resolves Cashfree sandbox/production vs local signed sandbox gateway config', () => {
+    vi.stubEnv('CASHFREE_APP_ID', '');
+    vi.stubEnv('CASHFREE_SECRET_KEY', '');
+    expect(getPaymentGatewayEnv().provider).toBe('sandbox');
+
+    vi.stubEnv('CASHFREE_APP_ID', 'CF_TEST_APP');
+    vi.stubEnv('CASHFREE_SECRET_KEY', 'CF_TEST_SECRET');
+    vi.stubEnv('CASHFREE_ENV', 'sandbox');
+    const sbx = getPaymentGatewayEnv();
+    expect(sbx.provider).toBe('cashfree');
+    expect(sbx.environment).toBe('sandbox');
+    expect(sbx.apiBaseUrl).toBe('https://sandbox.cashfree.com/pg');
+    expect(sbx.webhookSecret).toBe('CF_TEST_SECRET');
+
+    vi.stubEnv('CASHFREE_ENV', 'production');
+    const prod = getPaymentGatewayEnv();
+    expect(prod.provider).toBe('cashfree');
+    expect(prod.environment).toBe('production');
+    expect(prod.apiBaseUrl).toBe('https://api.cashfree.com/pg');
   });
 });

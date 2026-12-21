@@ -7,8 +7,8 @@ export const CreateGatewayOrderSchema = z.object({
 
 export const VerifyGatewayPaymentSchema = z.object({
   orderId: z.string().trim().min(4, 'Gateway orderId is required').max(120),
-  paymentId: z.string().trim().min(4, 'Gateway paymentId is required').max(120),
-  signature: z.string().trim().min(16, 'Gateway signature is required').max(256),
+  paymentId: z.string().trim().min(4, 'Gateway paymentId is required').max(120).optional(),
+  signature: z.string().trim().min(16, 'Gateway signature is required').max(256).optional(),
 });
 
 export const SandboxCompleteOrderSchema = z.object({

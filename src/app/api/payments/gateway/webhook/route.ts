@@ -7,12 +7,14 @@ export const runtime = 'nodejs';
 export async function POST(request: Request) {
   try {
     const rawBody = await request.text();
-    const signatureHeader = request.headers.get('x-razorpay-signature');
-    const eventIdHeader = request.headers.get('x-razorpay-event-id');
+    const signatureHeader = request.headers.get('x-webhook-signature');
+    const timestampHeader = request.headers.get('x-webhook-timestamp');
+    const eventIdHeader = request.headers.get('x-idempotency-key');
 
     const result = await processGatewayWebhook(getDb(), {
       rawBody,
       signatureHeader,
+      timestampHeader,
       eventIdHeader,
     });
 

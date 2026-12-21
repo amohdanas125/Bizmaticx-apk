@@ -11,27 +11,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { launchCashfreeCheckout } from '@/lib/cashfree-browser';
 import { consumePaymentVoiceAlertFromUrl, unlockNotificationAudio } from '@/lib/sound-chime';
 import { formatInrFromPaise, getIstTodayIso } from '@/modules/clients-packages/lifecycle';
 import type { PublicInvoicePreview } from '@/modules/billing-payments/pay-links';
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
-  }
-}
-
-async function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
-  if (window.Razorpay) return true;
-  return new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
+import type { CashfreeEnvironment } from '@/modules/payment-gateway/types';
 
 export function PublicPayInvoiceView({
   token,
@@ -64,7 +48,41 @@ export function PublicPayInvoiceView({
   useEffect(() => {
     unlockNotificationAudio();
     void consumePaymentVoiceAlertFromUrl(isOpen ? preview.outstandingPaise : 0);
-  }, [isOpen, preview.outstandingPaise]);
+
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const cfOrderId = params.get('cf_order_id')?.trim();
+    if (!cfOrderId) return;
+
+    params.delete('cf_order_id');
+    const cleanSearch = params.toString();
+    window.history.replaceState(
+      {},
+      '',
+      `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`,
+    );
+
+    void (async () => {
+      setBusy(true);
+      try {
+        const res = await fetch(`/api/pay/${encodeURIComponent(token)}/checkout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verify_payment', orderId: cfOrderId }),
+        });
+        const json = await res.json();
+        if (res.ok) {
+          setSuccessMsg('Cashfree payment confirmed! Automated reminders for this invoice have stopped.');
+          await refreshPreview();
+        } else {
+          setErrorMsg(json.error?.message || 'Cashfree return verification pending.');
+        }
+      } finally {
+        setBusy(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, preview.outstandingPaise, token]);
 
   async function refreshPreview() {
     const res = await fetch(`/api/pay/${encodeURIComponent(token)}`);
@@ -99,9 +117,11 @@ export function PublicPayInvoiceView({
       }
 
       const session = json.data as {
-        provider: 'razorpay' | 'sandbox';
-        keyId: string;
+        provider: 'cashfree' | 'sandbox';
+        environment: CashfreeEnvironment;
+        appId: string;
         providerOrderId: string;
+        paymentSessionId: string | null;
         amountPaise: number;
         currency: string;
         invoiceNo: string;
@@ -111,7 +131,7 @@ export function PublicPayInvoiceView({
         phone: string;
       };
 
-      if (session.provider === 'sandbox') {
+      if (session.provider === 'sandbox' || !session.paymentSessionId) {
         setSandboxOrder({
           providerOrderId: session.providerOrderId,
           amountPaise: session.amountPaise,
@@ -119,49 +139,34 @@ export function PublicPayInvoiceView({
         return;
       }
 
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        setErrorMsg('Unable to load Razorpay Checkout. Please try UTR proof upload.');
+      const outcome = await launchCashfreeCheckout({
+        paymentSessionId: session.paymentSessionId,
+        environment: session.environment,
+        redirectTarget: '_modal',
+      });
+      if (outcome.errorMessage) {
+        setErrorMsg(outcome.errorMessage);
+        return;
+      }
+      if (outcome.redirected) {
         return;
       }
 
-      const rzp = new window.Razorpay({
-        key: session.keyId,
-        amount: session.amountPaise,
-        currency: session.currency,
-        name: 'BizmaticX',
-        description: `Invoice ${session.invoiceNo}`,
-        order_id: session.providerOrderId,
-        prefill: {
-          name: session.contactName,
-          email: session.email || undefined,
-          contact: session.phone,
-        },
-        handler: async (response: {
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          razorpay_signature: string;
-        }) => {
-          const verifyRes = await fetch(`/api/pay/${encodeURIComponent(token)}/checkout`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'verify_payment',
-              orderId: response.razorpay_order_id,
-              paymentId: response.razorpay_payment_id,
-              signature: response.razorpay_signature,
-            }),
-          });
-          const verifyJson = await verifyRes.json();
-          if (!verifyRes.ok) {
-            setErrorMsg(verifyJson.error?.message || 'Payment verification failed.');
-            return;
-          }
-          setSuccessMsg('Payment confirmed! Automated reminders for this invoice have stopped.');
-          await refreshPreview();
-        },
+      const verifyRes = await fetch(`/api/pay/${encodeURIComponent(token)}/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify_payment',
+          orderId: session.providerOrderId,
+        }),
       });
-      rzp.open();
+      const verifyJson = await verifyRes.json();
+      if (!verifyRes.ok) {
+        setErrorMsg(verifyJson.error?.message || 'Cashfree payment verification failed.');
+        return;
+      }
+      setSuccessMsg('Cashfree payment confirmed! Automated reminders for this invoice have stopped.');
+      await refreshPreview();
     } finally {
       setBusy(false);
     }
@@ -402,7 +407,7 @@ export function PublicPayInvoiceView({
                 tab === 'online' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
               }`}
             >
-              <CreditCard className="h-3.5 w-3.5" /> Pay Online (Razorpay / UPI)
+              <CreditCard className="h-3.5 w-3.5" /> Pay Online (Cashfree / UPI)
             </button>
             <button
               type="button"

@@ -15,7 +15,7 @@ import { invoices, payments } from './billing-payments';
 import { clients } from './clients-packages';
 import { users } from './identity';
 
-export const gatewayProviderEnum = pgEnum('gateway_provider', ['razorpay', 'sandbox']);
+export const gatewayProviderEnum = pgEnum('gateway_provider', ['cashfree', 'sandbox']);
 
 export const gatewayOrderStatusEnum = pgEnum('gateway_order_status', [
   'created',
@@ -51,6 +51,7 @@ export const gatewayOrders = pgTable(
     currency: text('currency').notNull().default('INR'),
     status: gatewayOrderStatusEnum('status').notNull().default('created'),
     checkoutUrl: text('checkout_url'),
+    paymentSessionId: text('payment_session_id'),
     paymentId: uuid('payment_id').references(() => payments.id, { onDelete: 'set null' }),
     receiptRef: text('receipt_ref').notNull(),
     paidAt: timestamp('paid_at', { withTimezone: true }),

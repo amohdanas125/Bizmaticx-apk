@@ -512,7 +512,7 @@ export function PaymentsManager({
               Online Payment Gateway Orders ({gatewayOrders.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Razorpay / Sandbox checkout orders with HMAC webhook verification & duplicate guard
+              Cashfree / Sandbox checkout orders with HMAC webhook verification & duplicate guard
             </p>
           </div>
           {openInvoices.length > 0 && (

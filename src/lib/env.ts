@@ -66,9 +66,12 @@ export function getBootstrapAdminEnv() {
 }
 
 export function getPaymentGatewayEnv() {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || null;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || null;
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || null;
+  const appId = process.env.CASHFREE_APP_ID?.trim() || null;
+  const secretKey = process.env.CASHFREE_SECRET_KEY?.trim() || null;
+  const rawEnv = process.env.CASHFREE_ENV?.trim().toLowerCase();
+  const environment: 'sandbox' | 'production' =
+    rawEnv === 'production' || rawEnv === 'prod' ? 'production' : 'sandbox';
+  const webhookSecret = process.env.CASHFREE_WEBHOOK_SECRET?.trim() || null;
   const rawAuthSecret = process.env.AUTH_SECRET?.trim();
   const derivedSandboxSecret = rawAuthSecret
     ? crypto.createHmac('sha256', rawAuthSecret).update('bizmaticx-sandbox-gateway').digest('hex')
@@ -78,12 +81,17 @@ export function getPaymentGatewayEnv() {
     derivedSandboxSecret ||
     (process.env.NODE_ENV === 'production' ? null : 'bizmaticx-sandbox-dev-secret-2026');
 
-  const isLiveConfigured = Boolean(keyId && keySecret);
+  const isLiveConfigured = Boolean(appId && secretKey);
   return {
-    provider: (isLiveConfigured ? 'razorpay' : 'sandbox') as 'razorpay' | 'sandbox',
-    keyId: keyId ?? 'rzp_test_sandbox',
-    keySecret: keySecret ?? sandboxSecret,
-    webhookSecret: webhookSecret ?? (isLiveConfigured ? null : sandboxSecret),
+    provider: (isLiveConfigured ? 'cashfree' : 'sandbox') as 'cashfree' | 'sandbox',
+    environment,
+    apiBaseUrl:
+      environment === 'production'
+        ? 'https://api.cashfree.com/pg'
+        : 'https://sandbox.cashfree.com/pg',
+    appId: appId ?? 'cf_local_sandbox',
+    secretKey: secretKey ?? sandboxSecret,
+    webhookSecret: webhookSecret ?? (isLiveConfigured ? secretKey : sandboxSecret),
   };
 }
 
@@ -105,8 +113,12 @@ export function getCronSecret(): string | null {
 
 export function getAppBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (!raw) return 'http://localhost:3000';
-  return raw.replace(/\/+$/, '');
+  if (raw) return raw.replace(/\/+$/, '');
+  const vercelProdUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProdUrl) return `https://${vercelProdUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) return `https://${vercelUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  return 'http://localhost:3000';
 }
 
 export interface FirebaseMessagingEnv {

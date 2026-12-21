@@ -17,8 +17,8 @@ const CheckoutActionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('verify_payment'),
     orderId: z.string().trim().min(3).max(120),
-    paymentId: z.string().trim().min(3).max(120),
-    signature: z.string().trim().min(10).max(256),
+    paymentId: z.string().trim().min(3).max(120).optional(),
+    signature: z.string().trim().min(10).max(256).optional(),
   }),
   z.object({
     action: z.literal('sandbox_complete'),

@@ -12,7 +12,7 @@ import {
   users,
 } from '@/db/schema';
 import { AppError } from '@/lib/api-error';
-import { getPaymentGatewayEnv } from '@/lib/env';
+import { getAppBaseUrl, getPaymentGatewayEnv } from '@/lib/env';
 import { formatInrFromPaise, getIstTodayIso } from '@/modules/clients-packages/lifecycle';
 import { listAssignedClientIds } from '@/modules/clients-packages/service';
 import { recordAuditLog } from '@/modules/identity-access/audit';
@@ -20,9 +20,9 @@ import { hashToken } from '@/modules/identity-access/crypto';
 import { assertClientAccess, assertHasRole } from '@/modules/identity-access/guards';
 import type { AuthContext } from '@/modules/identity-access/types';
 import {
+  authorizeOrderCapture,
   createProviderGatewayOrder,
-  signCheckoutPayload,
-  verifyCheckoutSignature,
+  signSandboxPayload,
 } from '@/modules/payment-gateway/provider';
 import {
   resolveClientOwnerAndManagerUserIds,
@@ -57,7 +57,7 @@ export interface PublicInvoicePreview {
   }[];
   pendingProofCount: number;
   latestProofStatus: string | null;
-  gatewayProvider: 'razorpay' | 'sandbox';
+  gatewayProvider: 'cashfree' | 'sandbox';
 }
 
 async function resolvePublicContextByToken(db: AppDatabase, rawToken: string) {
@@ -212,11 +212,20 @@ export async function createPublicGatewayOrderByToken(
     invRow.approvedBy ?? invRow.createdBy,
   );
 
+  const baseUrl = getAppBaseUrl();
   const providerOrder = await createProviderGatewayOrder({
     amountPaise,
     currency: 'INR',
     receiptRef: invRow.invoiceNo,
-    notes: {
+    customer: {
+      id: clientRow.id,
+      name: clientRow.contactName || clientRow.businessName,
+      phone: clientRow.phone,
+      email: clientRow.email,
+    },
+    returnUrl: `${baseUrl}/pay/${encodeURIComponent(rawToken)}?cf_order_id={order_id}`,
+    notifyUrl: `${baseUrl}/api/payments/gateway/webhook`,
+    tags: {
       invoiceId: invRow.id,
       invoiceNo: invRow.invoiceNo,
       clientId: clientRow.id,
@@ -237,6 +246,7 @@ export async function createPublicGatewayOrderByToken(
         currency: 'INR',
         status: 'created',
         checkoutUrl: providerOrder.checkoutUrl,
+        paymentSessionId: providerOrder.paymentSessionId,
         receiptRef: invRow.invoiceNo,
       })
       .returning();
@@ -258,8 +268,10 @@ export async function createPublicGatewayOrderByToken(
   return {
     orderId: order.id,
     provider: providerOrder.provider,
-    keyId: providerOrder.keyId,
+    environment: providerOrder.environment,
+    appId: providerOrder.appId,
     providerOrderId: order.providerOrderId,
+    paymentSessionId: providerOrder.paymentSessionId,
     amountPaise: order.amountPaise,
     currency: order.currency,
     invoiceNo: invRow.invoiceNo,
@@ -273,7 +285,7 @@ export async function createPublicGatewayOrderByToken(
 export async function verifyPublicGatewayPaymentByToken(
   db: AppDatabase,
   rawToken: string,
-  input: { orderId: string; paymentId: string; signature: string },
+  input: { orderId: string; paymentId?: string | null; signature?: string | null },
 ) {
   const { invRow } = await resolvePublicContextByToken(db, rawToken);
   const [orderRow] = await db
@@ -286,9 +298,11 @@ export async function verifyPublicGatewayPaymentByToken(
     throw new AppError(404, 'NOT_FOUND', 'Payment order not found for this invoice');
   }
 
-  if (!verifyCheckoutSignature(input.orderId, input.paymentId, input.signature)) {
-    throw new AppError(403, 'FORBIDDEN', 'Invalid payment verification signature');
+  if (orderRow.status === 'captured' && orderRow.paymentId) {
+    return { settled: true, alreadySettled: true, invoiceNo: invRow.invoiceNo };
   }
+
+  const verifiedPaymentId = await authorizeOrderCapture(orderRow, input);
 
   const settled = await db.transaction(async (tx) => {
     const [lockedOrder] = await tx
@@ -313,7 +327,7 @@ export async function verifyPublicGatewayPaymentByToken(
       amountPaise: lockedOrder.amountPaise,
       paidAt: getIstTodayIso(),
       mode: 'gateway',
-      reference: input.paymentId,
+      reference: verifiedPaymentId,
       notes: `1-Click Pay Link (${lockedOrder.provider} order ${lockedOrder.providerOrderId})`,
     });
 
@@ -321,7 +335,7 @@ export async function verifyPublicGatewayPaymentByToken(
     const [updated] = await tx
       .update(gatewayOrders)
       .set({
-        providerPaymentId: input.paymentId,
+        providerPaymentId: verifiedPaymentId,
         paymentId: allocation.paymentId,
         status: 'captured',
         paidAt: now,
@@ -371,16 +385,16 @@ export async function completePublicSandboxPaymentByToken(
     throw new AppError(404, 'NOT_FOUND', 'Order not found');
   }
   if (orderRow.provider !== 'sandbox') {
-    throw new AppError(403, 'FORBIDDEN', 'Sandbox completion is disabled for live Razorpay orders');
+    throw new AppError(403, 'FORBIDDEN', 'Sandbox completion is disabled for live Cashfree orders');
   }
 
   const env = getPaymentGatewayEnv();
-  if (!env.keySecret) {
+  if (!env.secretKey) {
     throw new AppError(500, 'INTERNAL_ERROR', 'Sandbox checkout secret unavailable');
   }
 
   const paymentId = orderRow.providerPaymentId ?? `sbx_pub_${crypto.randomBytes(10).toString('hex')}`;
-  const signature = signCheckoutPayload(orderRow.providerOrderId, paymentId, env.keySecret);
+  const signature = signSandboxPayload(orderRow.providerOrderId, paymentId, env.secretKey);
   return verifyPublicGatewayPaymentByToken(db, rawToken, {
     orderId: orderRow.providerOrderId,
     paymentId,

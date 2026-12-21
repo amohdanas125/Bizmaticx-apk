@@ -3,9 +3,10 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Bell, CheckCheck, CreditCard, Download, Eye, FileCheck2, ShieldCheck, X } from 'lucide-react';
+import { launchCashfreeCheckout } from '@/lib/cashfree-browser';
 import { consumePaymentVoiceAlertFromUrl, unlockNotificationAudio } from '@/lib/sound-chime';
 import { formatInrFromPaise } from '@/modules/clients-packages/lifecycle';
-import type { GatewayOrderRecord } from '@/modules/payment-gateway/types';
+import type { CashfreeEnvironment, GatewayOrderRecord } from '@/modules/payment-gateway/types';
 import type { SerializedInvoice } from '@/components/admin/InvoicesManager';
 import type { SerializedPayment } from '@/components/admin/PaymentsManager';
 
@@ -23,24 +24,6 @@ interface ClientNotification {
   body: string;
   readAt: string | null;
   createdAt: string;
-}
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
-  }
-}
-
-async function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
-  if (window.Razorpay) return true;
-  return new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 }
 
 export function MyPaymentsView({
@@ -80,7 +63,42 @@ export function MyPaymentsView({
   useEffect(() => {
     unlockNotificationAudio();
     void consumePaymentVoiceAlertFromUrl(outstandingPaise);
-  }, [outstandingPaise]);
+
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const cfOrderId = params.get('cf_order_id')?.trim();
+    if (!cfOrderId) return;
+
+    params.delete('cf_order_id');
+    const cleanSearch = params.toString();
+    window.history.replaceState(
+      {},
+      '',
+      `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`,
+    );
+
+    void (async () => {
+      setBusy(true);
+      try {
+        const res = await fetch('/api/payments/gateway/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId: cfOrderId }),
+        });
+        const json = await res.json();
+        if (res.ok && json.data?.order) {
+          const updated = json.data.order as SerializedGatewayOrder;
+          setGatewayOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+          setGwSuccess(`Cashfree payment verified for ${updated.invoiceNo}.`);
+          router.refresh();
+        } else {
+          setGwError(json.error?.message || 'Cashfree return verification pending.');
+        }
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, [outstandingPaise, router]);
 
   const unreadCount = notes.filter((n) => !n.readAt).length;
 
@@ -126,9 +144,11 @@ export function MyPaymentsView({
       const session = json.data as {
         order: SerializedGatewayOrder;
         checkout: {
-          provider: 'razorpay' | 'sandbox';
-          keyId: string;
+          provider: 'cashfree' | 'sandbox';
+          environment: CashfreeEnvironment;
+          appId: string;
           providerOrderId: string;
+          paymentSessionId: string | null;
           amountPaise: number;
           currency: string;
           invoiceNo: string;
@@ -138,7 +158,7 @@ export function MyPaymentsView({
 
       setGatewayOrders((prev) => [session.order, ...prev]);
 
-      if (session.checkout.provider === 'sandbox') {
+      if (session.checkout.provider === 'sandbox' || !session.checkout.paymentSessionId) {
         setPayInvoice(null);
         setActiveSandboxSession({
           order: session.order,
@@ -147,44 +167,37 @@ export function MyPaymentsView({
         return;
       }
 
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        setGwError('Unable to load Razorpay Checkout script.');
+      const outcome = await launchCashfreeCheckout({
+        paymentSessionId: session.checkout.paymentSessionId,
+        environment: session.checkout.environment,
+        redirectTarget: '_modal',
+      });
+      if (outcome.errorMessage) {
+        setGwError(outcome.errorMessage);
+        return;
+      }
+      if (outcome.redirected) {
         return;
       }
 
-      const rzp = new window.Razorpay({
-        key: session.checkout.keyId,
-        amount: session.checkout.amountPaise,
-        currency: session.checkout.currency,
-        name: 'BizmaticX',
-        description: `Invoice ${session.checkout.invoiceNo}`,
-        order_id: session.checkout.providerOrderId,
-        handler: async (response: {
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          razorpay_signature: string;
-        }) => {
-          const verifyRes = await fetch('/api/payments/gateway/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              orderId: response.razorpay_order_id,
-              paymentId: response.razorpay_payment_id,
-              signature: response.razorpay_signature,
-            }),
-          });
-          if (verifyRes.ok) {
-            setPayInvoice(null);
-            setGwSuccess(`Online payment verified for ${session.checkout.invoiceNo}.`);
-            router.refresh();
-          } else {
-            const vJson = await verifyRes.json();
-            setGwError(vJson.error?.message || 'Payment verification failed');
-          }
-        },
+      const verifyRes = await fetch('/api/payments/gateway/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: session.checkout.providerOrderId }),
       });
-      rzp.open();
+      if (verifyRes.ok) {
+        const verifyJson = await verifyRes.json();
+        const updated = verifyJson.data?.order as SerializedGatewayOrder | undefined;
+        if (updated) {
+          setGatewayOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+        }
+        setPayInvoice(null);
+        setGwSuccess(`Cashfree online payment verified for ${session.checkout.invoiceNo}.`);
+        router.refresh();
+      } else {
+        const vJson = await verifyRes.json();
+        setGwError(vJson.error?.message || 'Payment verification failed');
+      }
     } finally {
       setBusy(false);
     }

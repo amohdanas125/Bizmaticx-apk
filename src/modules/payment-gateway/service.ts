@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { AppDatabase, DbExecutor } from '@/db';
 import { clients, gatewayOrders, gatewayWebhookEvents, invoices } from '@/db/schema';
 import { AppError } from '@/lib/api-error';
-import { getPaymentGatewayEnv } from '@/lib/env';
+import { getAppBaseUrl, getPaymentGatewayEnv } from '@/lib/env';
 import { applyPaymentAllocationTx } from '@/modules/billing-payments/service';
 import { handlePaymentSettlementSideEffects } from '@/modules/billing-payments/settlement-effects';
 import { getIstTodayIso } from '@/modules/clients-packages/lifecycle';
@@ -12,11 +12,11 @@ import { recordAuditLog } from '@/modules/identity-access/audit';
 import { assertClientAccess, assertHasRole } from '@/modules/identity-access/guards';
 import type { AuthContext } from '@/modules/identity-access/types';
 import {
+  authorizeOrderCapture,
   createProviderGatewayOrder,
   deriveWebhookEventId,
-  signCheckoutPayload,
-  verifyCheckoutSignature,
-  verifyWebhookSignature,
+  signSandboxPayload,
+  verifyCashfreeWebhookSignature,
 } from './provider';
 import type { GatewayCheckoutSession, GatewayOrderRecord, WebhookProcessResult } from './types';
 
@@ -112,7 +112,7 @@ export async function createGatewayOrder(
   const [invRow] = await db
     .select({
       invoice: invoices,
-      clientName: clients.businessName,
+      client: clients,
     })
     .from(invoices)
     .innerJoin(clients, eq(invoices.clientId, clients.id))
@@ -145,11 +145,20 @@ export async function createGatewayOrder(
     );
   }
 
+  const baseUrl = getAppBaseUrl();
   const providerOrder = await createProviderGatewayOrder({
     amountPaise,
     currency: 'INR',
     receiptRef: invRow.invoice.invoiceNo,
-    notes: {
+    customer: {
+      id: invRow.client.id,
+      name: invRow.client.contactName || invRow.client.businessName,
+      phone: invRow.client.phone,
+      email: invRow.client.email,
+    },
+    returnUrl: `${baseUrl}/my-payments?cf_order_id={order_id}`,
+    notifyUrl: `${baseUrl}/api/payments/gateway/webhook`,
+    tags: {
       invoiceId: invRow.invoice.id,
       invoiceNo: invRow.invoice.invoiceNo,
       clientId: invRow.invoice.clientId,
@@ -169,6 +178,7 @@ export async function createGatewayOrder(
         currency: 'INR',
         status: 'created',
         checkoutUrl: providerOrder.checkoutUrl,
+        paymentSessionId: providerOrder.paymentSessionId,
         receiptRef: invRow.invoice.invoiceNo,
       })
       .returning();
@@ -195,8 +205,10 @@ export async function createGatewayOrder(
     order: hydrated,
     checkout: {
       provider: providerOrder.provider,
-      keyId: providerOrder.keyId,
+      environment: providerOrder.environment,
+      appId: providerOrder.appId,
       providerOrderId: hydrated.providerOrderId,
+      paymentSessionId: providerOrder.paymentSessionId,
       amountPaise: hydrated.amountPaise,
       currency: hydrated.currency,
       invoiceNo: hydrated.invoiceNo,
@@ -282,7 +294,7 @@ async function settleCapturedOrderTx(
 export async function verifyAndCaptureGatewayPayment(
   db: AppDatabase,
   ctx: AuthContext,
-  input: { orderId: string; paymentId: string; signature: string },
+  input: { orderId: string; paymentId?: string | null; signature?: string | null },
   secretOverride?: string,
 ): Promise<{ order: GatewayOrderRecord; alreadySettled: boolean }> {
   assertHasRole(ctx, ['client', 'super_admin', 'admin_manager']);
@@ -299,21 +311,18 @@ export async function verifyAndCaptureGatewayPayment(
 
   await assertScopedInvoiceAccess(db, ctx, existing.clientId);
 
-  const valid = verifyCheckoutSignature(
-    input.orderId,
-    input.paymentId,
-    input.signature,
-    secretOverride,
-  );
-  if (!valid) {
-    throw new AppError(403, 'FORBIDDEN', 'Invalid gateway payment signature');
+  if (existing.status === 'captured' && existing.paymentId) {
+    const [hydrated] = await hydrateOrders(db, [existing]);
+    return { order: hydrated, alreadySettled: true };
   }
+
+  const verifiedPaymentId = await authorizeOrderCapture(existing, input, secretOverride);
 
   try {
     const settled = await db.transaction(async (tx) => {
       return settleCapturedOrderTx(tx, {
         providerOrderId: input.orderId,
-        providerPaymentId: input.paymentId,
+        providerPaymentId: verifiedPaymentId,
         actorUserId: ctx.userId,
         via: 'checkout_verify',
       });
@@ -365,7 +374,7 @@ export async function completeSandboxGatewayOrder(
     throw new AppError(
       403,
       'FORBIDDEN',
-      'Sandbox completion cannot be used on live Razorpay orders',
+      'Sandbox completion cannot be used on live Cashfree orders',
     );
   }
 
@@ -399,12 +408,12 @@ export async function completeSandboxGatewayOrder(
   }
 
   const env = getPaymentGatewayEnv();
-  if (!env.keySecret) {
+  if (!env.secretKey) {
     throw new AppError(500, 'INTERNAL_ERROR', 'Sandbox checkout secret is unavailable');
   }
 
   const paymentId = existing.providerPaymentId ?? `sbx_pay_${crypto.randomBytes(10).toString('hex')}`;
-  const signature = signCheckoutPayload(existing.providerOrderId, paymentId, env.keySecret);
+  const signature = signSandboxPayload(existing.providerOrderId, paymentId, env.secretKey);
 
   return verifyAndCaptureGatewayPayment(db, ctx, {
     orderId: existing.providerOrderId,
@@ -413,17 +422,22 @@ export async function completeSandboxGatewayOrder(
   });
 }
 
-interface ParsedRazorpayWebhook {
+interface ParsedCashfreeWebhook {
+  type?: string;
   event?: string;
-  payload?: {
+  data?: {
+    order?: {
+      order_id?: string;
+      order_amount?: number | string;
+    };
     payment?: {
-      entity?: {
-        id?: string;
-        order_id?: string;
-        amount?: number;
-        status?: string;
-        error_description?: string;
-      };
+      cf_payment_id?: string | number;
+      payment_amount?: number | string;
+      payment_status?: string;
+      payment_message?: string;
+    };
+    error_details?: {
+      error_description?: string;
     };
   };
 }
@@ -433,31 +447,40 @@ export async function processGatewayWebhook(
   input: {
     rawBody: string;
     signatureHeader?: string | null;
+    timestampHeader?: string | null;
     eventIdHeader?: string | null;
     webhookSecretOverride?: string;
   },
 ): Promise<WebhookProcessResult> {
-  const verified = verifyWebhookSignature(
+  const verified = verifyCashfreeWebhookSignature(
     input.rawBody,
     input.signatureHeader,
+    input.timestampHeader,
     input.webhookSecretOverride,
   );
   if (!verified) {
-    throw new AppError(401, 'UNAUTHENTICATED', 'Invalid payment gateway webhook signature');
+    throw new AppError(401, 'UNAUTHENTICATED', 'Invalid Cashfree webhook signature');
   }
 
-  let payload: ParsedRazorpayWebhook;
+  let payload: ParsedCashfreeWebhook;
   try {
-    payload = JSON.parse(input.rawBody) as ParsedRazorpayWebhook;
+    payload = JSON.parse(input.rawBody) as ParsedCashfreeWebhook;
   } catch {
     throw new AppError(400, 'BAD_REQUEST', 'Malformed webhook JSON payload');
   }
 
-  const eventId = deriveWebhookEventId(input.rawBody, input.eventIdHeader);
-  const eventType = String(payload.event ?? 'unknown');
-  const paymentEntity = payload.payload?.payment?.entity;
-  const providerOrderId = paymentEntity?.order_id ?? null;
-  const providerPaymentId = paymentEntity?.id ?? null;
+  const eventId = deriveWebhookEventId(input.rawBody, input.timestampHeader, input.eventIdHeader);
+  const eventType = String(payload.type ?? payload.event ?? 'unknown');
+  const orderEntity = payload.data?.order;
+  const paymentEntity = payload.data?.payment;
+  const providerOrderId = orderEntity?.order_id ? String(orderEntity.order_id) : null;
+  const providerPaymentId =
+    paymentEntity?.cf_payment_id != null ? String(paymentEntity.cf_payment_id) : null;
+  const paymentAmountRaw = paymentEntity?.payment_amount ?? orderEntity?.order_amount;
+  const paymentAmountPaise =
+    paymentAmountRaw != null && Number.isFinite(Number(paymentAmountRaw))
+      ? Math.round(Number(paymentAmountRaw) * 100)
+      : null;
 
   const [existingEvent] = await db
     .select()
@@ -491,7 +514,7 @@ export async function processGatewayWebhook(
       let processingStatus: WebhookProcessResult['processingStatus'] = 'ignored_unhandled';
       let capturedPaymentId: string | null = null;
 
-      if ((eventType === 'payment.captured' || eventType === 'order.paid') && providerOrderId && providerPaymentId) {
+      if (eventType === 'PAYMENT_SUCCESS_WEBHOOK' && providerOrderId && providerPaymentId) {
         const [orderRow] = await tx
           .select()
           .from(gatewayOrders)
@@ -500,16 +523,13 @@ export async function processGatewayWebhook(
 
         if (!orderRow) {
           processingStatus = 'failed';
-        } else if (
-          typeof paymentEntity?.amount === 'number' &&
-          paymentEntity.amount !== orderRow.amountPaise
-        ) {
+        } else if (paymentAmountPaise !== null && paymentAmountPaise !== orderRow.amountPaise) {
           processingStatus = 'failed';
           await tx
             .update(gatewayOrders)
             .set({
               status: 'failed',
-              failureReason: 'Webhook amount mismatch against gateway order',
+              failureReason: 'Cashfree webhook amount mismatch against gateway order',
               updatedAt: new Date(),
             })
             .where(eq(gatewayOrders.id, orderRow.id));
@@ -537,7 +557,10 @@ export async function processGatewayWebhook(
             };
           }
         }
-      } else if (eventType === 'payment.failed' && providerOrderId) {
+      } else if (
+        (eventType === 'PAYMENT_FAILED_WEBHOOK' || eventType === 'PAYMENT_USER_DROPPED_WEBHOOK') &&
+        providerOrderId
+      ) {
         const [orderRow] = await tx
           .select()
           .from(gatewayOrders)
@@ -550,7 +573,10 @@ export async function processGatewayWebhook(
             .set({
               status: 'failed',
               providerPaymentId,
-              failureReason: paymentEntity?.error_description || 'Gateway reported payment failure',
+              failureReason:
+                payload.data?.error_details?.error_description ||
+                paymentEntity?.payment_message ||
+                'Cashfree reported payment failure',
               updatedAt: new Date(),
             })
             .where(eq(gatewayOrders.id, orderRow.id));
@@ -559,7 +585,7 @@ export async function processGatewayWebhook(
       }
 
       await tx.insert(gatewayWebhookEvents).values({
-        provider: 'razorpay',
+        provider: 'cashfree',
         providerEventId: eventId,
         eventType,
         providerOrderId,
