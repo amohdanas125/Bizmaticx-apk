@@ -30,6 +30,16 @@ describe('theme/color-engine (Neumorphism & WCAG Auto-Contrast)', () => {
       expect(theme.diagnostics.accentContrast).toBeGreaterThanOrEqual(4.5);
       expect(theme.cssVars['--bmx-scheme']).toBe(preset.mode);
     }
+
+    const keys = THEME_PRESETS.map((p) => p.presetKey);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'linen_oxford',
+        'ivory_cerulean',
+        'parchment_terracotta',
+        'midnight_aqua',
+      ]),
+    );
   });
 
   it('switches automatically to light typography on dark backgrounds and dark ink on bright yellow accents', () => {

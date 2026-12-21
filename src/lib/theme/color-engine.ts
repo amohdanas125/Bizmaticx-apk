@@ -87,6 +87,42 @@ export const THEME_PRESETS: readonly ThemePresetDefinition[] = [
     accentHex: '#10B981',
     accentSecondaryHex: '#06B6D4',
   },
+  {
+    presetKey: 'linen_oxford',
+    label: 'Warm Linen & Oxford',
+    description: 'Cream linen surface (#EEE6D9) paired with Deep Oxford Navy & Steel Blue',
+    mode: 'light',
+    canvasHex: '#EEE6D9',
+    accentHex: '#011936',
+    accentSecondaryHex: '#587792',
+  },
+  {
+    presetKey: 'ivory_cerulean',
+    label: 'Ivory Cerulean Tide',
+    description: 'Soft ivory cream (#FFF6E9) paired with Cerulean Blue & Teal Lagoon',
+    mode: 'light',
+    canvasHex: '#FFF6E9',
+    accentHex: '#247BA0',
+    accentSecondaryHex: '#388697',
+  },
+  {
+    presetKey: 'parchment_terracotta',
+    label: 'Parchment & Terracotta',
+    description: 'Warm parchment (#EFECCA) with Terracotta Coral & Sage Olive accents',
+    mode: 'light',
+    canvasHex: '#EFECCA',
+    accentHex: '#CD533B',
+    accentSecondaryHex: '#628B48',
+  },
+  {
+    presetKey: 'midnight_aqua',
+    label: 'Midnight Cyber Aqua',
+    description: 'Deep navy (#0A1128) illuminated by Cobalt Blue, Teal & Ice Aqua contrast',
+    mode: 'dark',
+    canvasHex: '#0A1128',
+    accentHex: '#1282A2',
+    accentSecondaryHex: '#034078',
+  },
 ] as const;
 
 export const DEFAULT_THEME_CONFIG: ThemeColorInput = {

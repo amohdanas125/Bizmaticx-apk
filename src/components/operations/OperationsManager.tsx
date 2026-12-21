@@ -379,12 +379,12 @@ export function OperationsManager({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
+        <div className="bmx-tabs-strip">
           <button
             type="button"
             onClick={() => setTab('tasks')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
               tab === 'tasks' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
@@ -394,7 +394,7 @@ export function OperationsManager({
           <button
             type="button"
             onClick={() => setTab('shoots')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
               tab === 'shoots' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
@@ -405,7 +405,7 @@ export function OperationsManager({
             <button
               type="button"
               onClick={() => setTab('templates')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
                 tab === 'templates' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -417,7 +417,7 @@ export function OperationsManager({
             <button
               type="button"
               onClick={() => setTab('workload')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
                 tab === 'workload' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
               }`}
             >
@@ -428,11 +428,11 @@ export function OperationsManager({
         </div>
 
         {(tab === 'tasks' || tab === 'shoots') && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <select
               value={filterClientId}
               onChange={(e) => setFilterClientId(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none sm:w-auto"
             >
               <option value="">All Clients</option>
               {clients.map((c) => (

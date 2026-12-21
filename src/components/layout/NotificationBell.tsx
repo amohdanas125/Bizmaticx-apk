@@ -392,7 +392,7 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
           <div
             role="dialog"
             aria-label="Notifications drawer"
-            className="fixed inset-x-2.5 top-[60px] z-50 flex max-h-[calc(100dvh-76px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:inset-x-auto sm:right-6 sm:top-16 sm:w-96"
+            className="fixed inset-x-2.5 top-[calc(4.1rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-5.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:inset-x-auto sm:right-6 sm:top-16 sm:max-h-[calc(100dvh-5.5rem)] sm:w-96"
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
               <div>
@@ -467,8 +467,8 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
                   </button>
                 </div>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Payment voice alert language">
-                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="bmx-tabs-strip mt-2" role="group" aria-label="Payment voice alert language">
+                <span className="shrink-0 mr-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                   Voice:
                 </span>
                 {VOICE_MODE_OPTIONS.map((opt) => (
@@ -477,7 +477,7 @@ export function NotificationBell({ variant = 'light' }: NotificationBellProps) {
                     type="button"
                     title={opt.title}
                     onClick={() => void handleChangeVoiceMode(opt.value)}
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                    className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold transition ${
                       voiceMode === opt.value
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'

@@ -76,7 +76,7 @@ export function QuickThemePopover() {
         <div
           role="dialog"
           aria-label="Quick theme picker"
-          className="bmx-card bmx-animate-in fixed right-3 top-[62px] z-50 w-[min(92vw,288px)] p-3 sm:absolute sm:right-0 sm:top-11"
+          className="bmx-card bmx-animate-in fixed inset-x-2.5 top-[calc(4.1rem+env(safe-area-inset-top))] z-50 p-3 sm:inset-x-auto sm:absolute sm:right-0 sm:top-11 sm:w-[304px]"
         >
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-xs font-extrabold text-[var(--bmx-ink)]">
@@ -87,7 +87,7 @@ export function QuickThemePopover() {
             </span>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="bmx-thin-scroll max-h-[min(58dvh,320px)] space-y-1.5 overflow-y-auto pr-0.5">
             {THEME_PRESETS.map((preset) => {
               const active =
                 savedTheme.canvasHex.toUpperCase() === preset.canvasHex.toUpperCase() &&

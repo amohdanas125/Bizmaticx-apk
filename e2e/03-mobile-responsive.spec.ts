@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { OWNER_EMAIL, OWNER_PASSWORD, loginViaUi } from './helpers';
 
-test.describe('E2E: Mobile Viewport Usability (390x844)', () => {
+test.describe('E2E: Mobile Viewport Usability (360x740)', () => {
   test.use({
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 360, height: 740 },
     hasTouch: true,
     isMobile: true,
   });
 
-  test('renders login, mobile hamburger drawer, and key portal screens cleanly without page overflow', async ({
+  test('renders login, mobile menus, drawers, tab strips, and key portal screens cleanly without overflow', async ({
     page,
   }) => {
     await page.goto('/login');
@@ -21,6 +21,26 @@ test.describe('E2E: Mobile Viewport Usability (390x844)', () => {
 
     await loginViaUi(page, OWNER_EMAIL, OWNER_PASSWORD);
 
+    // Quick Theme Popover opens inside viewport & displays newly added Coolors presets
+    await page.getByRole('button', { name: 'Quick theme switcher' }).click();
+    const themeDialog = page.getByRole('dialog', { name: 'Quick theme picker' });
+    await expect(themeDialog).toBeVisible();
+    await expect(themeDialog.getByRole('button', { name: 'Warm Linen & Oxford' })).toBeVisible();
+    const themeBox = await themeDialog.boundingBox();
+    expect(themeBox).not.toBeNull();
+    expect(themeBox!.x).toBeGreaterThanOrEqual(0);
+    expect(themeBox!.x + themeBox!.width).toBeLessThanOrEqual(360);
+    await page.keyboard.press('Escape');
+
+    // Notifications Drawer opens cleanly within 360px viewport
+    await page.getByRole('button', { name: 'Open notifications' }).click();
+    const notifDialog = page.getByRole('dialog', { name: 'Notifications drawer' });
+    await expect(notifDialog).toBeVisible();
+    const notifBox = await notifDialog.boundingBox();
+    expect(notifBox).not.toBeNull();
+    expect(notifBox!.x + notifBox!.width).toBeLessThanOrEqual(360);
+    await notifDialog.getByRole('button', { name: 'Close notifications' }).click();
+
     // Mobile hamburger toggle reveals nav drawer and navigates smoothly
     const menuToggle = page.getByRole('button', { name: 'Toggle menu' });
     await expect(menuToggle).toBeVisible();
@@ -29,7 +49,24 @@ test.describe('E2E: Mobile Viewport Usability (390x844)', () => {
     await page.waitForURL('**/admin/reports');
     await expect(page.getByText('Operating Profit (Received Basis)')).toBeVisible();
 
-    for (const mobilePath of ['/dashboard', '/admin/clients', '/work', '/files', '/admin/reports']) {
+    // Check Operations & Reminders tab strips + all major mobile routes for zero horizontal overflow
+    await page.goto('/operations');
+    await page.getByRole('button', { name: 'Shoot Calendar' }).click();
+    await page.goto('/admin/reminders');
+    await page.getByRole('button', { name: /Message Templates/ }).click();
+
+    for (const mobilePath of [
+      '/dashboard',
+      '/admin/clients',
+      '/work',
+      '/operations',
+      '/files',
+      '/admin/invoices',
+      '/admin/payments',
+      '/admin/reminders',
+      '/admin/reports',
+      '/admin/theme',
+    ]) {
       await page.goto(mobilePath);
       const hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 2,

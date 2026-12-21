@@ -381,7 +381,7 @@ export function PortalShell({
           aria-label="Sidebar navigation"
           className={`${
             mobileOpen
-              ? 'bmx-drawer-in fixed inset-y-2.5 left-2.5 z-50 flex w-[min(86vw,308px)] flex-col justify-between rounded-3xl'
+              ? 'bmx-drawer-in fixed bottom-[max(0.625rem,env(safe-area-inset-bottom))] left-2.5 top-[max(0.625rem,env(safe-area-inset-top))] z-50 flex w-[min(86vw,308px)] flex-col justify-between rounded-3xl'
               : 'hidden'
           } bmx-sidebar-glass transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:sticky lg:top-3.5 lg:flex lg:h-[calc(100vh-1.75rem)] lg:shrink-0 lg:flex-col lg:justify-between lg:rounded-3xl ${
             desktopCollapsed ? 'lg:w-[76px]' : 'lg:w-68'
@@ -491,7 +491,7 @@ export function PortalShell({
                             href={item.href}
                             onClick={() => setOpenForPath(null)}
                             title={item.label}
-                            className={`group relative flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px] font-medium transition-all duration-150 ${
+                            className={`group relative flex min-h-[40px] items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150 lg:min-h-0 lg:py-1.5 ${
                               desktopCollapsed ? 'lg:justify-center lg:px-0 lg:py-2' : ''
                             } ${
                               active
@@ -576,9 +576,9 @@ export function PortalShell({
         </aside>
 
         {/* Main Workspace Column */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3.5 p-2.5 sm:gap-4 sm:p-4 lg:p-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5 p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:gap-4 sm:p-4 lg:p-0">
           {/* Unified Mobile & Desktop Sticky Neumorphic Topbar */}
-          <div className="bmx-glass sticky top-2.5 z-30 flex items-center justify-between gap-2 px-3 py-2 sm:top-3 sm:px-5 sm:py-2.5">
+          <div className="bmx-glass sticky top-[max(0.5rem,env(safe-area-inset-top))] z-30 flex items-center justify-between gap-1.5 px-2.5 py-2 sm:top-3 sm:gap-2 sm:px-5 sm:py-2.5">
             <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
@@ -590,7 +590,11 @@ export function PortalShell({
                 {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
               </button>
 
-              <Link href="/dashboard" className="shrink-0 lg:hidden" aria-label="BizmaticX Home">
+              <Link
+                href="/dashboard"
+                className="hidden shrink-0 min-[400px]:block lg:hidden"
+                aria-label="BizmaticX Home"
+              >
                 <BrandLogo tone="dark" size="sm" compact />
               </Link>
 
@@ -598,12 +602,12 @@ export function PortalShell({
                 BizmaticX
               </span>
               <span className="hidden opacity-35 lg:inline">/</span>
-              <span className="truncate text-sm font-extrabold tracking-tight text-[var(--bmx-ink)]">
+              <span className="truncate text-[13px] font-extrabold tracking-tight text-[var(--bmx-ink)] sm:text-sm">
                 {currentSection}
               </span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
@@ -633,7 +637,7 @@ export function PortalShell({
             </div>
           </div>
 
-          <main className="flex-1 pb-24 lg:pb-8">
+          <main className="flex-1 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-8">
             <motion.div
               key={pathname}
               initial={{ opacity: 0, y: 8 }}
@@ -654,7 +658,7 @@ export function PortalShell({
         {/* Mobile Native-App Floating Neumorphic Bottom Dock */}
         <nav
           aria-label="Mobile quick dock"
-          className="bmx-glass fixed inset-x-2.5 bottom-2.5 z-30 grid grid-cols-5 items-center gap-1 rounded-2xl px-1.5 py-1.5 lg:hidden"
+          className="bmx-glass fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-5 items-center gap-1 rounded-2xl px-1.5 py-1.5 lg:hidden"
         >
           {mobileDockTabs.map((tab) => {
             const Icon = tab.icon;

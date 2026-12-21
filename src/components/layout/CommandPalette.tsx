@@ -342,7 +342,7 @@ export function CommandPalette({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-14 sm:pt-[11vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-[max(3.5rem,env(safe-area-inset-top))] sm:pt-[11vh]">
       <div
         onClick={closePalette}
         aria-hidden="true"

@@ -66,26 +66,26 @@ export function ReportsDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <form onSubmit={applyRange} className="flex flex-wrap items-end gap-3">
-          <div>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+        <form onSubmit={applyRange} className="flex w-full flex-wrap items-end gap-2.5 sm:w-auto sm:gap-3">
+          <div className="w-[calc(50%-0.35rem)] sm:w-auto">
             <label className="mb-1 block text-xs font-medium text-slate-600">From (IST)</label>
             <input
               type="date"
               required
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:w-auto"
             />
           </div>
-          <div>
+          <div className="w-[calc(50%-0.35rem)] sm:w-auto">
             <label className="mb-1 block text-xs font-medium text-slate-600">To (IST)</label>
             <input
               type="date"
               required
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:w-auto"
             />
           </div>
           <button

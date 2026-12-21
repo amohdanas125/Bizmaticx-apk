@@ -381,3 +381,29 @@ html[data-theme-scheme="dark"] :is(main, [role="dialog"]) :where(.text-sky-600, 
     transform: none;
   }
 }
+
+/* Responsive horizontal pill tab strip: swipeable 1-row on mobile, wraps cleanly on >= 640px */
+.bmx-tabs-strip {
+  display: flex;
+  width: 100%;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.bmx-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .bmx-tabs-strip {
+    width: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+}

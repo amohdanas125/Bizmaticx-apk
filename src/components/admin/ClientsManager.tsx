@@ -328,8 +328,8 @@ export function ClientsManager({
             <p className="text-xs text-slate-500">Click any brand card to open contracts & team access</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-initial">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="search"
@@ -340,7 +340,7 @@ export function ClientsManager({
                   void refreshClients(val, statusFilter);
                 }}
                 placeholder="Search client..."
-                className="rounded-xl border border-slate-300/80 bg-white/80 py-1.5 pl-8 pr-3 text-xs outline-none"
+                className="w-full rounded-xl border border-slate-300/80 bg-white/80 py-1.5 pl-8 pr-3 text-xs outline-none sm:w-44"
               />
             </div>
             <select

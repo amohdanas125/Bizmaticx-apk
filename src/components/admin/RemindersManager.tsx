@@ -381,12 +381,12 @@ export function RemindersManager({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
+        <div className="bmx-tabs-strip">
           <button
             type="button"
             onClick={() => setTab('queue')}
-            className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
+            className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold ${
               tab === 'queue' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
@@ -395,7 +395,7 @@ export function RemindersManager({
           <button
             type="button"
             onClick={() => setTab('templates')}
-            className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
+            className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold ${
               tab === 'templates' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
@@ -404,12 +404,12 @@ export function RemindersManager({
         </div>
 
         {tab === 'queue' && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <select
               aria-label="Filter dispatches by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | ReminderDispatchStatus)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium sm:w-auto"
             >
               <option value="draft">Pending Review (Drafts)</option>
               <option value="sent">Sent</option>
