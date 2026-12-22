@@ -74,14 +74,20 @@ export async function getPushStatusForUser(
       .limit(1),
   ]);
 
+  const isClient = ctx.role === 'client';
   const combinedDevices = [...rows, ...fcmRows];
+  const rawVoiceMode = normalizeVoiceAlertMode(userRow?.voiceAlertMode);
   return {
     vapidPublicKey: vapid.publicKey,
     pushConfigured: vapid.isConfigured,
     subscriptionCount: rows.length,
     nativeDeviceCount: fcmRows.length,
-    soundEnabled: combinedDevices.length === 0 ? true : combinedDevices.some((r) => r.soundEnabled),
-    voiceMode: normalizeVoiceAlertMode(userRow?.voiceAlertMode),
+    soundEnabled: isClient
+      ? true
+      : combinedDevices.length === 0
+        ? true
+        : combinedDevices.some((r) => r.soundEnabled),
+    voiceMode: isClient && rawVoiceMode === 'chime' ? 'bilingual' : rawVoiceMode,
   };
 }
 
@@ -96,6 +102,7 @@ export async function savePushSubscription(
   },
 ): Promise<{ id: string; soundEnabled: boolean }> {
   const now = new Date();
+  const effectiveSoundEnabled = ctx.role === 'client' ? true : (input.soundEnabled ?? true);
   const [row] = await db
     .insert(pushSubscriptions)
     .values({
@@ -104,7 +111,7 @@ export async function savePushSubscription(
       p256dh: input.keys.p256dh.trim(),
       auth: input.keys.auth.trim(),
       userAgent: input.userAgent?.trim().slice(0, 300) || null,
-      soundEnabled: input.soundEnabled ?? true,
+      soundEnabled: effectiveSoundEnabled,
       failureCount: 0,
       updatedAt: now,
     })
@@ -114,7 +121,7 @@ export async function savePushSubscription(
         p256dh: input.keys.p256dh.trim(),
         auth: input.keys.auth.trim(),
         userAgent: input.userAgent?.trim().slice(0, 300) || null,
-        soundEnabled: input.soundEnabled ?? true,
+        soundEnabled: effectiveSoundEnabled,
         failureCount: 0,
         updatedAt: now,
       },
@@ -129,10 +136,16 @@ export async function updatePushSoundPreference(
   ctx: AuthContext,
   soundEnabledOrInput: boolean | { soundEnabled?: boolean; voiceMode?: VoiceAlertMode },
 ): Promise<{ updatedCount: number; soundEnabled: boolean; voiceMode: VoiceAlertMode }> {
-  const input =
+  const rawInput =
     typeof soundEnabledOrInput === 'boolean'
       ? { soundEnabled: soundEnabledOrInput }
       : soundEnabledOrInput;
+  const isClient = ctx.role === 'client';
+  const input = {
+    soundEnabled: isClient ? true : rawInput.soundEnabled,
+    voiceMode:
+      isClient && rawInput.voiceMode === 'chime' ? ('bilingual' as VoiceAlertMode) : rawInput.voiceMode,
+  };
 
   let updatedCount = 0;
   if (typeof input.soundEnabled === 'boolean') {
@@ -212,8 +225,17 @@ export async function sendWebPushToUsers(
   }
 
   const subs = await db
-    .select()
+    .select({
+      id: pushSubscriptions.id,
+      endpoint: pushSubscriptions.endpoint,
+      p256dh: pushSubscriptions.p256dh,
+      auth: pushSubscriptions.auth,
+      soundEnabled: pushSubscriptions.soundEnabled,
+      failureCount: pushSubscriptions.failureCount,
+      userRole: users.role,
+    })
     .from(pushSubscriptions)
+    .innerJoin(users, eq(pushSubscriptions.userId, users.id))
     .where(inArray(pushSubscriptions.userId, uniqueUserIds));
 
   if (subs.length === 0) {
@@ -242,7 +264,7 @@ export async function sendWebPushToUsers(
           url: payload.url ?? '/dashboard',
           tag: payload.tag ?? 'bizmaticx-alert',
           requireInteraction: payload.requireInteraction ?? false,
-          silent: !sub.soundEnabled,
+          silent: sub.userRole === 'client' ? false : !sub.soundEnabled,
           soundCue: payload.soundCue ?? 'chime',
           voiceCue: payload.voiceCue ?? null,
         });

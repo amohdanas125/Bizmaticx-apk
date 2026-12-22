@@ -364,27 +364,27 @@ export function MyPaymentsView({
       {payInvoice && (
         <form
           onSubmit={handleStartGatewayCheckout}
-          className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-5 shadow-sm"
+          className="bmx-card space-y-3 border border-[var(--bmx-border-light)] bg-[var(--bmx-surface-alt)] p-5"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-[var(--bmx-ink)]">
               Pay Invoice {payInvoice.invoiceNo} Online
             </h2>
             <button
               type="button"
               onClick={() => setPayInvoice(null)}
               aria-label="Close pay modal"
-              className="text-slate-400 hover:text-slate-600"
+              className="text-[var(--bmx-ink-muted)] hover:text-[var(--bmx-ink)]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-[var(--bmx-ink-muted)]">
             Remaining balance: {formatInrFromPaise(payInvoice.outstandingPaise)}
           </p>
           <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label htmlFor="gw-amount" className="mb-1 block text-xs font-medium text-slate-700">
+              <label htmlFor="gw-amount" className="mb-1 block text-xs font-medium text-[var(--bmx-ink)]">
                 Amount to Pay (INR)
               </label>
               <input
@@ -396,7 +396,7 @@ export function MyPaymentsView({
                 required
                 value={payRupees}
                 onChange={(e) => setPayRupees(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="bmx-neu-inset rounded-lg border px-3 py-2 text-sm text-[var(--bmx-ink)]"
               />
             </div>
             <button
@@ -465,11 +465,11 @@ export function MyPaymentsView({
       )}
 
       {notes.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="bmx-card p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-sky-600" />
-              <h2 className="text-sm font-bold text-slate-900">
+              <Bell className="h-4 w-4 text-[var(--bmx-accent-ink)]" />
+              <h2 className="text-sm font-bold text-[var(--bmx-ink)]">
                 Billing Notifications ({unreadCount} unread)
               </h2>
             </div>
@@ -477,7 +477,7 @@ export function MyPaymentsView({
               <button
                 type="button"
                 onClick={markAllRead}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="bmx-neu-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition hover:opacity-90"
               >
                 <CheckCheck className="h-3.5 w-3.5" /> Mark all read
               </button>
@@ -487,12 +487,14 @@ export function MyPaymentsView({
             {notes.slice(0, 5).map((n) => (
               <li
                 key={n.id}
-                className={`rounded-xl border px-3.5 py-2.5 ${
-                  n.readAt ? 'border-slate-200 bg-slate-50' : 'border-sky-200 bg-sky-50/70'
+                className={`rounded-xl border px-3.5 py-2.5 transition ${
+                  n.readAt
+                    ? 'border-[var(--bmx-border-subtle)] bg-[var(--bmx-surface-inset)]'
+                    : 'border-[var(--bmx-accent-ink)]/30 bg-[var(--bmx-accent-soft)]'
                 }`}
               >
-                <p className="font-semibold text-slate-900">{n.title}</p>
-                <p className="text-slate-600">{n.body}</p>
+                <p className="font-semibold text-[var(--bmx-ink)]">{n.title}</p>
+                <p className="mt-0.5 text-[var(--bmx-ink-muted)]">{n.body}</p>
               </li>
             ))}
           </ul>

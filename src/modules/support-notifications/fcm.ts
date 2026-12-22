@@ -148,6 +148,7 @@ export async function saveFcmDeviceToken(
 ): Promise<{ id: string; soundEnabled: boolean }> {
   const now = new Date();
   const cleanToken = input.token.trim();
+  const effectiveSoundEnabled = ctx.role === 'client' ? true : (input.soundEnabled ?? true);
   const [row] = await db
     .insert(fcmDeviceTokens)
     .values({
@@ -155,7 +156,7 @@ export async function saveFcmDeviceToken(
       token: cleanToken,
       platform: input.platform?.trim().slice(0, 32) || 'android',
       deviceLabel: input.deviceLabel?.trim().slice(0, 200) || null,
-      soundEnabled: input.soundEnabled ?? true,
+      soundEnabled: effectiveSoundEnabled,
       failureCount: 0,
       updatedAt: now,
     })
@@ -164,7 +165,7 @@ export async function saveFcmDeviceToken(
       set: {
         platform: input.platform?.trim().slice(0, 32) || 'android',
         deviceLabel: input.deviceLabel?.trim().slice(0, 200) || null,
-        soundEnabled: input.soundEnabled ?? true,
+        soundEnabled: effectiveSoundEnabled,
         failureCount: 0,
         updatedAt: now,
       },
@@ -222,6 +223,7 @@ export async function sendFcmPushToUsers(
       soundEnabled: fcmDeviceTokens.soundEnabled,
       failureCount: fcmDeviceTokens.failureCount,
       voiceAlertMode: users.voiceAlertMode,
+      userRole: users.role,
     })
     .from(fcmDeviceTokens)
     .innerJoin(users, eq(fcmDeviceTokens.userId, users.id))
@@ -252,9 +254,11 @@ export async function sendFcmPushToUsers(
 
   await Promise.all(
     tokenRows.map(async (row) => {
-      const voiceMode = normalizeVoiceAlertMode(row.voiceAlertMode);
+      const rawVoiceMode = normalizeVoiceAlertMode(row.voiceAlertMode);
+      const isClientUser = row.userRole === 'client';
+      const voiceMode = isClientUser && rawVoiceMode === 'chime' ? 'bilingual' : rawVoiceMode;
       const { channelId, soundName } = resolveAndroidNotificationChannel({
-        soundEnabled: row.soundEnabled,
+        soundEnabled: isClientUser ? true : row.soundEnabled,
         voiceMode,
         voiceCue: payload.voiceCue ?? null,
       });

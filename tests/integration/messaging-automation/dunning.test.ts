@@ -19,7 +19,11 @@ import {
   loginWithCredentials,
   seedOwnerAccount,
 } from '@/modules/identity-access/service';
-import { runAutomatedPaymentDunning } from '@/modules/messaging-automation/dunning';
+import {
+  dispatchIssuedInvoiceNotification,
+  runAutomatedPaymentDunning,
+} from '@/modules/messaging-automation/dunning';
+import { getIstTodayIso } from '@/modules/clients-packages/lifecycle';
 import { seedDefaultMessageTemplates } from '@/modules/messaging-automation/service';
 import {
   getPushStatusForUser,
@@ -207,11 +211,12 @@ describe('messaging-automation/dunning & public pay portal (PGlite PostgreSQL)',
     expect(afterPaidRun.sentCount).toBe(0);
   });
 
-  it('stores, updates sound preferences, and deletes Web Push subscriptions per user', async () => {
-    const { clientCtx } = await setupEnv();
+  it('stores, enforces always-on voice alerts for clients, allows owner toggle, and deletes Web Push subscriptions', async () => {
+    const { ownerCtx, clientCtx, client } = await setupEnv();
 
     const initial = await getPushStatusForUser(handle.db, clientCtx);
     expect(initial.subscriptionCount).toBe(0);
+    expect(initial.soundEnabled).toBe(true);
     expect(initial.voiceMode).toBe('bilingual');
 
     // Voice mode preference persists per user even before registering a device push subscription
@@ -225,18 +230,67 @@ describe('messaging-automation/dunning & public pay portal (PGlite PostgreSQL)',
         auth: 'tBHItJI5svbpez7KI4CCXg',
       },
       userAgent: 'Test Browser',
-      soundEnabled: true,
+      soundEnabled: false,
     });
 
+    // Client users cannot mute voice reminders or downgrade to chime-only
     const active = await getPushStatusForUser(handle.db, clientCtx);
     expect(active.subscriptionCount).toBe(1);
     expect(active.soundEnabled).toBe(true);
     expect(active.voiceMode).toBe('hi');
 
-    await updatePushSoundPreference(handle.db, clientCtx, false);
-    const muted = await getPushStatusForUser(handle.db, clientCtx);
-    expect(muted.soundEnabled).toBe(false);
-    expect(muted.voiceMode).toBe('hi');
+    const blockedMute = await updatePushSoundPreference(handle.db, clientCtx, {
+      soundEnabled: false,
+      voiceMode: 'chime',
+    });
+    expect(blockedMute.soundEnabled).toBe(true);
+    expect(blockedMute.voiceMode).toBe('bilingual');
+
+    // Owners/admins keep ability to mute or choose chime
+    const ownerMuted = await updatePushSoundPreference(handle.db, ownerCtx, {
+      soundEnabled: false,
+      voiceMode: 'chime',
+    });
+    expect(ownerMuted.soundEnabled).toBe(false);
+    expect(ownerMuted.voiceMode).toBe('chime');
+
+    // Issuing an invoice whose due date is today/overdue triggers immediate voice flag
+    const todayIso = getIstTodayIso();
+    const dueTodayInv = await createInvoice(handle.db, ownerCtx, {
+      clientId: client.id,
+      issueDate: todayIso,
+      dueDate: todayIso,
+      discountPaise: 0,
+      lineItems: [
+        {
+          description: 'Due Today Package Fee',
+          itemType: 'package_fee',
+          quantity: 1,
+          unitPricePaise: 500000,
+        },
+      ],
+    });
+    const dueRes = await dispatchIssuedInvoiceNotification(handle.db, {
+      invoiceId: dueTodayInv.id,
+      invoiceNo: dueTodayInv.invoiceNo,
+      clientId: client.id,
+      status: dueTodayInv.status,
+      dueDate: dueTodayInv.dueDate,
+      outstandingPaise: dueTodayInv.outstandingPaise,
+      actorUserId: ownerCtx.userId,
+    });
+    expect(dueRes.voiceTriggered).toBe(true);
+
+    const futureRes = await dispatchIssuedInvoiceNotification(handle.db, {
+      invoiceId: dueTodayInv.id,
+      invoiceNo: dueTodayInv.invoiceNo,
+      clientId: client.id,
+      status: dueTodayInv.status,
+      dueDate: '2099-12-31',
+      outstandingPaise: dueTodayInv.outstandingPaise,
+      actorUserId: ownerCtx.userId,
+    });
+    expect(futureRes.voiceTriggered).toBe(false);
 
     const removed = await removePushSubscription(
       handle.db,

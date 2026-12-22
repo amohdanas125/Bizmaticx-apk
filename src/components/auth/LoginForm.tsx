@@ -116,9 +116,12 @@ export function LoginForm({ initialStep = 'CREDENTIALS', initialUsername = '' }:
   }
 
   return (
-    <div className="bmx-glass w-full p-6 sm:p-8">
+    <div
+      data-bmx-solid="true"
+      className="w-full rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-[0_22px_48px_rgba(15,23,42,0.08)] sm:p-8"
+    >
       <div className="mb-7 flex items-center gap-3.5">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white shadow-sm shadow-indigo-950/15 ring-1 ring-indigo-200/80">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-50 shadow-xs ring-1 ring-slate-200">
           {step === 'CREDENTIALS' ? (
             <img src="/brand/bx-mark.png" alt="BizmaticX" className="h-8 w-8 object-contain" />
           ) : step === 'PASSWORD_CHANGE_REQUIRED' ? (
@@ -128,9 +131,11 @@ export function LoginForm({ initialStep = 'CREDENTIALS', initialUsername = '' }:
           )}
         </div>
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">BizmaticX Portal</h1>
-          <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-slate-500">
-            <Lock className="h-3 w-3 text-indigo-500" />
+          <h1 data-bmx-keep="true" className="text-xl font-extrabold tracking-tight text-slate-900">
+            BizmaticX Portal
+          </h1>
+          <p data-bmx-keep="true" className="mt-0.5 flex items-center gap-1 text-xs font-medium text-slate-600">
+            <Lock className="h-3 w-3 text-indigo-600" />
             {step === 'CREDENTIALS'
               ? 'Sign in with your User ID or Email'
               : step === 'PASSWORD_CHANGE_REQUIRED'
@@ -152,7 +157,11 @@ export function LoginForm({ initialStep = 'CREDENTIALS', initialUsername = '' }:
       {step === 'CREDENTIALS' && (
         <form onSubmit={handleLoginSubmit} className="space-y-4">
           <div>
-            <label htmlFor="identifier" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="identifier"
+              data-bmx-keep="true"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-700"
+            >
               User ID or Email
             </label>
             <input
@@ -164,12 +173,16 @@ export function LoginForm({ initialStep = 'CREDENTIALS', initialUsername = '' }:
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="e.g. acme_client or owner@bizmaticx.com"
-              className="w-full rounded-xl border border-slate-300/90 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-600/10"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-600/10"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="password"
+              data-bmx-keep="true"
+              className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-700"
+            >
               Password
             </label>
             <div className="relative">
@@ -182,13 +195,13 @@ export function LoginForm({ initialStep = 'CREDENTIALS', initialUsername = '' }:
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
-                className="w-full rounded-xl border border-slate-300/90 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-600/10"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-600/10"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -204,8 +217,11 @@ export function LoginForm({ initialStep = 'CREDENTIALS', initialUsername = '' }:
             {!loading && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
           </button>
 
-          <p className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs text-slate-500">
-            <UserCheck className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <p
+            data-bmx-keep="true"
+            className="flex items-center justify-center gap-1.5 pt-3 text-center text-xs text-slate-600"
+          >
+            <UserCheck className="h-3.5 w-3.5 shrink-0 text-slate-500" />
             Invite-only access — credentials are provided by BizmaticX Admin.
           </p>
         </form>

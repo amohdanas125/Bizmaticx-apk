@@ -212,19 +212,19 @@ body {
 }
 
 /* Lift all secondary Tailwind cards cleanly into matched Neumorphic surfaces */
-main .rounded-2xl.border.border-slate-200.bg-white,
-main .rounded-xl.border.border-slate-200.bg-white {
+main:not([data-bmx-login="true"]) .rounded-2xl.border.border-slate-200.bg-white,
+main:not([data-bmx-login="true"]) .rounded-xl.border.border-slate-200.bg-white,
+[role="dialog"]:where(.bg-white, .bg-white\/95, .bg-white\/90) {
   background-color: var(--bmx-surface);
   border-color: var(--bmx-border-light);
-  border-radius: 1.5rem;
   box-shadow: var(--bmx-neu-raised);
   color: var(--bmx-ink);
 }
 
 /* Recessed Neumorphic form wells across pages & sidebar */
-main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([data-bmx-raw]),
-main select,
-main textarea,
+main:not([data-bmx-login="true"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([data-bmx-raw]),
+main:not([data-bmx-login="true"]) select,
+main:not([data-bmx-login="true"]) textarea,
 [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([data-bmx-raw]),
 [role="dialog"] select,
 [role="dialog"] textarea {
@@ -243,39 +243,39 @@ aside input::placeholder,
   opacity: 0.78;
 }
 
-main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([data-bmx-raw]):focus,
-main select:focus,
-main textarea:focus {
+main:not([data-bmx-login="true"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([data-bmx-raw]):focus,
+main:not([data-bmx-login="true"]) select:focus,
+main:not([data-bmx-login="true"]) textarea:focus {
   outline: none;
   border-color: var(--bmx-accent-ink);
   box-shadow: var(--bmx-neu-inset), 0 0 0 3px var(--bmx-accent-ring);
 }
 
 /* Automatic readable typography & surface adaptation for ALL secondary pages (Light & Dark themes) */
-:is(main, aside, [role="dialog"]) :where(.text-slate-950, .text-slate-900, .text-slate-800, .text-indigo-950, .text-indigo-900):not([data-bmx-keep]) {
+:is(main:not([data-bmx-login="true"]), aside, [role="dialog"]) :where([class*="text-slate-950"], [class*="text-slate-900"], [class*="text-slate-800"], [class*="text-indigo-950"], [class*="text-indigo-900"]):not([data-bmx-keep]):not([data-bmx-solid] *) {
   color: var(--bmx-ink);
 }
 
-:is(main, aside, [role="dialog"]) :where(.text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400):not([data-bmx-keep]) {
+:is(main:not([data-bmx-login="true"]), aside, [role="dialog"]) :where([class*="text-slate-700"], [class*="text-slate-600"], [class*="text-slate-500"], [class*="text-slate-400"]):not([data-bmx-keep]):not([data-bmx-solid] *) {
   color: var(--bmx-ink-muted);
 }
 
-:is(main, aside, [role="dialog"]) :where(.text-indigo-700, .text-indigo-600, .text-indigo-800):not([data-bmx-keep]) {
+:is(main:not([data-bmx-login="true"]), aside, [role="dialog"]) :where([class*="text-indigo-700"], [class*="text-indigo-600"], [class*="text-indigo-800"]):not([data-bmx-keep]):not([data-bmx-solid] *) {
   color: var(--bmx-accent-ink);
 }
 
-/* Adapt inner light panels smoothly onto chosen Neumorphic surface tint */
-:is(main, [role="dialog"]) :where(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/75):not([data-bmx-solid]):not(.bmx-hero-indigo *) {
+/* Adapt inner light panels (including opacity variants like /50, /70) smoothly onto chosen Neumorphic surface */
+:is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.bg-white, [class*="bg-white/"]):not([data-bmx-solid]):not(.bmx-hero-indigo *) {
   background-color: var(--bmx-surface);
   border-color: var(--bmx-border-subtle);
 }
 
-:is(main, [role="dialog"]) :where(.bg-slate-50, .bg-slate-100, .bg-indigo-50\/40):not([data-bmx-solid]):not(.bmx-hero-indigo *) {
+:is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.bg-slate-50, [class*="bg-slate-50/"], .bg-slate-100, [class*="bg-slate-100/"], .bg-indigo-50\/40, .bg-indigo-50\/60):not([data-bmx-solid]):not(.bmx-hero-indigo *) {
   background-color: var(--bmx-surface-alt);
   border-color: var(--bmx-border-subtle);
 }
 
-/* Keep solid white hero CTA buttons high-contrast on any accent or dark hero */
+/* Keep solid white hero CTA buttons & login surface crisp high-contrast on any theme */
 [data-bmx-solid="true"] {
   background-color: #ffffff;
   color: #0f172a;
@@ -287,42 +287,43 @@ html[data-theme-scheme="dark"] select option {
   color: var(--bmx-ink);
 }
 
-html[data-theme-scheme="dark"] :is(main, aside, [role="dialog"]) :where(.border-slate-200, .border-slate-100, .border-indigo-100, .border-indigo-200, .divide-slate-100, .divide-slate-200) {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), aside, [role="dialog"]) :where(.border-slate-200, .border-slate-100, .border-indigo-100, .border-indigo-200, .border-sky-200, .divide-slate-100, .divide-slate-200) {
   border-color: var(--bmx-border-subtle);
 }
 
-html[data-theme-scheme="dark"] main button.bg-slate-900,
-html[data-theme-scheme="dark"] main a.bg-slate-900 {
+html[data-theme-scheme="dark"] main:not([data-bmx-login="true"]) button.bg-slate-900,
+html[data-theme-scheme="dark"] main:not([data-bmx-login="true"]) a.bg-slate-900,
+html[data-theme-scheme="dark"] [role="dialog"] button.bg-slate-900 {
   background: linear-gradient(135deg, var(--bmx-accent), var(--bmx-accent-secondary));
   color: var(--bmx-on-accent);
   box-shadow: var(--bmx-neu-sm);
 }
 
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) .bg-emerald-50 {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.bg-emerald-50, [class*="bg-emerald-50/"], .bg-emerald-100) {
   background-color: var(--bmx-success-bg);
 }
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) :where(.text-emerald-700, .text-emerald-800) {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.text-emerald-700, .text-emerald-800, .text-emerald-900) {
   color: var(--bmx-success-ink);
 }
 
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) .bg-rose-50 {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.bg-rose-50, [class*="bg-rose-50/"], .bg-rose-100) {
   background-color: var(--bmx-danger-bg);
 }
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) :where(.text-rose-700, .text-rose-800) {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.text-rose-700, .text-rose-800, .text-rose-900) {
   color: var(--bmx-danger-ink);
 }
 
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) .bg-amber-50 {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.bg-amber-50, [class*="bg-amber-50/"], .bg-amber-100) {
   background-color: var(--bmx-warn-bg);
 }
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) :where(.text-amber-700, .text-amber-800) {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.text-amber-700, .text-amber-800, .text-amber-900) {
   color: var(--bmx-warn-ink);
 }
 
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) :where(.bg-indigo-50, .bg-sky-50) {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.bg-indigo-50, [class*="bg-indigo-50/"], .bg-indigo-100, .bg-sky-50, [class*="bg-sky-50/"], .bg-sky-100) {
   background-color: var(--bmx-accent-soft);
 }
-html[data-theme-scheme="dark"] :is(main, [role="dialog"]) :where(.text-sky-600, .text-sky-700) {
+html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dialog"]) :where(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900) {
   color: var(--bmx-accent-ink);
 }
 

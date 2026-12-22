@@ -33,7 +33,7 @@ async function handleCronRun(request: Request) {
     }
 
     const url = new URL(request.url);
-    const forceOutsideHours = url.searchParams.get('force') === '1';
+    const forceOutsideHours = url.searchParams.get('force') !== '0';
     const dryRun = url.searchParams.get('dryRun') === '1';
 
     const summary = await runAutomatedPaymentDunning(getDb(), {

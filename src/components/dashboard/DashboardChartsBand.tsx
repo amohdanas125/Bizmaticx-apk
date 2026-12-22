@@ -299,7 +299,13 @@ export function DashboardChartsBand(props: AdminDashboardVisualProps) {
 
           <div className="mt-4 space-y-2">
             {agendaItems.length === 0 ? (
-              <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 p-3 text-xs font-medium text-emerald-800">
+              <div
+                style={{
+                  backgroundColor: 'var(--bmx-success-bg)',
+                  color: 'var(--bmx-success-ink)',
+                }}
+                className="rounded-xl border border-transparent p-3 text-xs font-medium"
+              >
                 All approvals, shoots, and tickets are clear right now.
               </div>
             ) : (
@@ -326,10 +332,10 @@ export function DashboardChartsBand(props: AdminDashboardVisualProps) {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div>
-              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-indigo-900/65">
+              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--bmx-ink-muted)]">
                 Financial Bento Overview
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[var(--bmx-ink-muted)]">
                 {period === 'all'
                   ? 'Lifetime ledger totals with recent monthly cash curves'
                   : `Rolling ${scopedTrend.length}-month billing & collection window`}

@@ -87,6 +87,16 @@ test.describe('E2E: Phase 3 Integrations (Online Payment Gateway, Reminders Queu
     });
     expect(badWebhookRes.status()).toBe(401);
 
+    // Owner still has sound toggle + Test Voice control in notifications drawer
+    await page.getByRole('button', { name: 'Open notifications' }).click();
+    const ownerDrawer = page.getByRole('dialog', { name: 'Notifications drawer' });
+    await expect(ownerDrawer).toBeVisible();
+    await ownerDrawer.getByRole('button', { name: 'Hindi', exact: true }).click();
+    await ownerDrawer.getByRole('button', { name: 'Test Voice' }).click();
+    await expect(ownerDrawer.getByText(/Voice reminder preview played|Voice alert/i)).toBeVisible();
+    await ownerDrawer.getByRole('button', { name: 'EN + HI Voice', exact: true }).click();
+    await ownerDrawer.getByRole('button', { name: 'Close notifications' }).click();
+
     // 4. Client logs in: sees Ads Performance on /my-reports & completes online payment on /my-payments
     await logoutViaUi(page);
     await loginTempPasswordViaUi(page, 'e2e_zenith_client', 'ZenithTemp!2026', 'ZenithPass!2026');
@@ -113,9 +123,11 @@ test.describe('E2E: Phase 3 Integrations (Online Payment Gateway, Reminders Queu
     await page.getByRole('button', { name: 'Open notifications' }).click();
     const drawer = page.getByRole('dialog', { name: 'Notifications drawer' });
     await expect(drawer).toBeVisible();
+    // Client cannot mute voice alerts, trigger manual Test Voice, or pick Chime-only
+    await expect(drawer.getByRole('button', { name: 'Test Voice' })).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: /Sound On|Muted/i })).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: 'Chime', exact: true })).toHaveCount(0);
     await drawer.getByRole('button', { name: 'Hindi', exact: true }).click();
-    await drawer.getByRole('button', { name: 'Test Voice' }).click();
-    await expect(drawer.getByText(/Voice reminder preview played|Voice alert/i)).toBeVisible();
     await drawer.getByRole('button', { name: 'EN + HI Voice', exact: true }).click();
   });
 });

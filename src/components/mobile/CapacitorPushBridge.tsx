@@ -8,16 +8,19 @@ import {
   playNotificationChime,
   playPaymentVoiceAlert,
 } from '@/lib/sound-chime';
+import type { Role } from '@/modules/identity-access/types';
 
 interface CapacitorPushBridgeProps {
   userId: string;
+  userRole?: Role;
 }
 
 /**
  * Registers native Android FCM push listeners inside the Capacitor APK WebView.
  * Safe no-op on normal web browsers (`!Capacitor.isNativePlatform()`).
  */
-export function CapacitorPushBridge({ userId }: CapacitorPushBridgeProps) {
+export function CapacitorPushBridge({ userId, userRole }: CapacitorPushBridgeProps) {
+  const isClient = userRole === 'client';
   useEffect(() => {
     if (typeof window === 'undefined' || !Capacitor.isNativePlatform()) {
       return;
@@ -44,7 +47,7 @@ export function CapacitorPushBridge({ userId }: CapacitorPushBridgeProps) {
             body: JSON.stringify({
               token: token.value,
               platform: Capacitor.getPlatform(),
-              soundEnabled: prefs.soundEnabled,
+              soundEnabled: isClient ? true : prefs.soundEnabled,
             }),
           })
             .then(() => {
@@ -59,9 +62,11 @@ export function CapacitorPushBridge({ userId }: CapacitorPushBridgeProps) {
           (notification) => {
             const prefs = getSavedSoundPreferences();
             const data = (notification.data ?? {}) as Record<string, unknown>;
-            if (prefs.soundEnabled) {
+            const shouldPlay = isClient || prefs.soundEnabled;
+            const voiceMode = isClient && prefs.voiceMode === 'chime' ? 'bilingual' : prefs.voiceMode;
+            if (shouldPlay) {
               if (data.voiceCue === 'payment_due') {
-                void playPaymentVoiceAlert({ mode: prefs.voiceMode });
+                void playPaymentVoiceAlert({ mode: voiceMode });
               } else {
                 const cue = data.soundCue === 'payment' ? 'payment' : 'chime';
                 void playNotificationChime(cue);
@@ -100,7 +105,7 @@ export function CapacitorPushBridge({ userId }: CapacitorPushBridgeProps) {
         void h.remove().catch(() => {});
       }
     };
-  }, [userId]);
+  }, [userId, isClient]);
 
   return null;
 }

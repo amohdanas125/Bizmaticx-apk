@@ -4,6 +4,7 @@ import { apiError, handleRouteError } from '@/lib/api-error';
 import { requireRole } from '@/modules/identity-access/auth-server';
 import { reviewInvoiceApproval } from '@/modules/billing-payments/service';
 import { InvoiceApprovalSchema } from '@/modules/billing-payments/validators';
+import { dispatchIssuedInvoiceNotification } from '@/modules/messaging-automation/dunning';
 
 export const runtime = 'nodejs';
 
@@ -28,6 +29,15 @@ export async function POST(
     }
 
     const updated = await reviewInvoiceApproval(getDb(), ctx, idParsed.data, parsed.data);
+    await dispatchIssuedInvoiceNotification(getDb(), {
+      invoiceId: updated.id,
+      invoiceNo: updated.invoiceNo,
+      clientId: updated.clientId,
+      status: updated.status,
+      dueDate: updated.dueDate,
+      outstandingPaise: updated.outstandingPaise,
+      actorUserId: ctx.userId,
+    }).catch(() => {});
     return Response.json({ data: updated });
   } catch (error) {
     return handleRouteError(error);

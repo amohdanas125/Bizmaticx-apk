@@ -208,13 +208,13 @@ export default async function DashboardPage() {
       {/* Agency Workspaces Grid */}
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-indigo-900/60">
+          <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--bmx-ink-muted)]">
             Studio Workspaces
           </h2>
           {isAdmin && (
             <Link
               href="/admin/analytics"
-              className="text-xs font-bold text-indigo-700 hover:underline"
+              className="text-xs font-bold text-[var(--bmx-accent-ink)] hover:underline"
             >
               Executive Analytics →
             </Link>

@@ -82,7 +82,7 @@ describe('sendFcmPushToUsers (PGlite PostgreSQL)', () => {
       .returning({ id: users.id });
 
     await handle.db.insert(fcmDeviceTokens).values([
-      { userId: user.id, token: 'valid-device-token-123456', platform: 'android', soundEnabled: true },
+      { userId: user.id, token: 'valid-device-token-123456', platform: 'android', soundEnabled: false },
       { userId: user.id, token: 'stale-device-token-999999', platform: 'android', soundEnabled: true },
     ]);
 

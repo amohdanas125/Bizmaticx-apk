@@ -417,7 +417,6 @@ export async function runAutomatedPaymentDunning(
       decision.stage === 'T-3' && client.email ? ['email'] : ['email', 'whatsapp'];
 
     let invoiceSentAny = false;
-    let invoiceDraftedAny = false;
     let invoiceFailedAny = false;
 
     for (const ch of targetChannels) {
@@ -481,7 +480,6 @@ export async function runAutomatedPaymentDunning(
         });
         existingDedupeKeys.add(dedupeKey);
         draftedCount += 1;
-        invoiceDraftedAny = true;
         continue;
       }
 
@@ -562,7 +560,7 @@ export async function runAutomatedPaymentDunning(
       }
     }
 
-    if (client.reminderMode === 'auto_send' && (invoiceSentAny || invoiceDraftedAny)) {
+    if (client.reminderMode === 'auto_send' && inv.dunningStage !== decision.stage) {
       await db
         .update(invoices)
         .set({
@@ -572,7 +570,7 @@ export async function runAutomatedPaymentDunning(
         })
         .where(eq(invoices.id, inv.id));
 
-      // Notify client portal users + send PWA Web Push (with sound cue)
+      // Notify client portal users + send PWA Web Push & Android FCM voice alert (independent of email/WhatsApp delivery)
       const clientUserIds = await resolveClientPortalUserIds(db, client.id);
       if (clientUserIds.length > 0) {
         await db.insert(notifications).values(
@@ -812,4 +810,78 @@ export function buildInvoiceWhatsAppShareUrl(params: {
 }): string {
   const msg = `Hi ${params.contactName}, please find your BizmaticX Invoice ${params.invoiceNo} for ${params.amountFormatted} (due ${params.dueDate}). Pay online or submit UTR here: ${params.payUrl}`;
   return buildWhatsAppDeepLink(params.phone, msg);
+}
+
+/**
+ * Dispatches immediate Web Push / Android FCM voice alerts when an invoice is issued
+ * or owner-approved. If the invoice due date has arrived (today or overdue) and
+ * client auto-reminders are active, immediately plays/sends the payment-due voice cue.
+ */
+export async function dispatchIssuedInvoiceNotification(
+  db: AppDatabase,
+  params: {
+    invoiceId: string;
+    invoiceNo: string;
+    clientId: string;
+    status: string;
+    dueDate: string;
+    outstandingPaise: number;
+    actorUserId?: string | null;
+  },
+): Promise<{ pushSentCount: number; voiceTriggered: boolean }> {
+  if (!['issued', 'partially_paid'].includes(params.status) || params.outstandingPaise <= 0) {
+    return { pushSentCount: 0, voiceTriggered: false };
+  }
+
+  const [client] = await db.select().from(clients).where(eq(clients.id, params.clientId)).limit(1);
+  if (!client || client.status !== 'active') {
+    return { pushSentCount: 0, voiceTriggered: false };
+  }
+
+  const clientUserIds = await resolveClientPortalUserIds(db, client.id);
+  if (clientUserIds.length === 0) {
+    return { pushSentCount: 0, voiceTriggered: false };
+  }
+
+  const todayIst = getIstTodayIso();
+  const daysFromDue = diffDaysFromDue(todayIst, params.dueDate);
+  const remindersPaused =
+    !client.autoRemindersEnabled ||
+    client.reminderMode === 'paused' ||
+    Boolean(client.remindersPausedUntil && client.remindersPausedUntil >= todayIst);
+
+  const isDueNow = daysFromDue >= 0;
+  const triggerVoiceAlert = isDueNow && !remindersPaused;
+  const payToken = await getOrCreateInvoicePayToken(db, params.invoiceId, client.id);
+  const amountFormatted = formatInrFromPaise(params.outstandingPaise);
+
+  const pushRes = await sendWebPushToUsers(db, clientUserIds, {
+    title: triggerVoiceAlert
+      ? `Payment Due: ${params.invoiceNo}`
+      : `New Invoice ${params.invoiceNo}`,
+    body: triggerVoiceAlert
+      ? `Balance ${amountFormatted} (due ${params.dueDate}). It's time to pay BizmaticX — tap to pay now.`
+      : `Invoice ${params.invoiceNo} for ${amountFormatted} is due on ${params.dueDate}.`,
+    url: `/pay/${payToken}`,
+    tag: triggerVoiceAlert ? `due-now-${params.invoiceId}` : `issued-${params.invoiceId}`,
+    soundCue: triggerVoiceAlert ? 'payment' : 'chime',
+    voiceCue: triggerVoiceAlert ? 'payment_due' : undefined,
+  });
+
+  if (triggerVoiceAlert) {
+    await recordAuditLog(db, {
+      actorUserId: params.actorUserId ?? null,
+      action: 'dunning.issued_due_voice_dispatched',
+      entityType: 'invoice',
+      entityId: params.invoiceId,
+      afterJson: {
+        invoiceNo: params.invoiceNo,
+        dueDate: params.dueDate,
+        todayIst,
+        pushSent: pushRes.sent,
+      },
+    }).catch(() => {});
+  }
+
+  return { pushSentCount: pushRes.sent, voiceTriggered: triggerVoiceAlert };
 }

@@ -364,7 +364,7 @@ export function PortalShell({
 
   return (
     <MotionConfig reducedMotion="user">
-      <CapacitorPushBridge userId={user.userId} />
+      <CapacitorPushBridge userId={user.userId} userRole={user.role} />
       <div className="min-h-screen lg:flex lg:gap-4 lg:p-3.5">
         {/* Mobile Frosted Scrim */}
         {mobileOpen && (
@@ -633,7 +633,7 @@ export function PortalShell({
                 Signed in as{' '}
                 <span className="font-mono font-bold text-[var(--bmx-ink)]">@{user.username}</span>
               </span>
-              <NotificationBell variant="light" />
+              <NotificationBell variant="light" userRole={user.role} />
             </div>
           </div>
 
