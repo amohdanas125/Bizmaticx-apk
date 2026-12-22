@@ -1349,3 +1349,124 @@ export async function updateInvoiceReminderSettings(
 
   return getInvoiceById(db, ctx, invoiceId);
 }
+
+export interface ClientBillingSnapshot {
+  activePackageName: string | null;
+  activeContractValuePaise: number;
+  totalBilledPaise: number;
+  totalPaidPaise: number;
+  outstandingPaise: number;
+}
+
+/**
+ * Aggregates per-client active monthly package fee, billed, paid, and unpaid totals
+ * in three grouped queries for finance-authorized staff.
+ */
+export async function getClientBillingSnapshotsMap(
+  db: DbExecutor,
+  clientIds: readonly string[],
+): Promise<Map<string, ClientBillingSnapshot>> {
+  const uniqueIds = Array.from(new Set(clientIds.filter(Boolean)));
+  const result = new Map<string, ClientBillingSnapshot>();
+  if (uniqueIds.length === 0) return result;
+
+  for (const id of uniqueIds) {
+    result.set(id, {
+      activePackageName: null,
+      activeContractValuePaise: 0,
+      totalBilledPaise: 0,
+      totalPaidPaise: 0,
+      outstandingPaise: 0,
+    });
+  }
+
+  const [contractRows, invoiceRows, paymentRows] = await Promise.all([
+    db
+      .select({
+        clientId: clientContracts.clientId,
+        packageName: clientContracts.packageName,
+        netPricePaise: clientContracts.netPricePaise,
+      })
+      .from(clientContracts)
+      .where(
+        and(
+          inArray(clientContracts.clientId, uniqueIds),
+          eq(clientContracts.approvalStatus, 'approved'),
+          eq(clientContracts.lifecycleStatus, 'active'),
+        ),
+      ),
+    db
+      .select({
+        clientId: invoices.clientId,
+        billedPaise: sql<number>`coalesce(sum(${invoices.totalPaise}), 0)::bigint`,
+        outstandingPaise: sql<number>`coalesce(sum(${invoices.outstandingPaise}), 0)::bigint`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          inArray(invoices.clientId, uniqueIds),
+          inArray(invoices.status, ['issued', 'partially_paid', 'paid', 'refunded']),
+        ),
+      )
+      .groupBy(invoices.clientId),
+    db
+      .select({
+        clientId: payments.clientId,
+        paidPaise: sql<number>`coalesce(sum(${payments.amountPaise}), 0)::bigint`,
+      })
+      .from(payments)
+      .where(and(inArray(payments.clientId, uniqueIds), eq(payments.status, 'recorded')))
+      .groupBy(payments.clientId),
+  ]);
+
+  for (const row of contractRows) {
+    const snap = result.get(row.clientId);
+    if (!snap) continue;
+    snap.activePackageName = snap.activePackageName
+      ? `${snap.activePackageName} + ${row.packageName}`
+      : row.packageName;
+    snap.activeContractValuePaise += row.netPricePaise;
+  }
+
+  for (const row of invoiceRows) {
+    const snap = result.get(row.clientId);
+    if (!snap) continue;
+    snap.totalBilledPaise = Number(row.billedPaise);
+    snap.outstandingPaise = Number(row.outstandingPaise);
+  }
+
+  for (const row of paymentRows) {
+    const snap = result.get(row.clientId);
+    if (!snap) continue;
+    snap.totalPaidPaise = Number(row.paidPaise);
+  }
+
+  return result;
+}
+
+export async function attachClientBillingSnapshots<T extends { id: string }>(
+  db: DbExecutor,
+  ctx: AuthContext,
+  rows: readonly T[],
+): Promise<Array<T & Partial<ClientBillingSnapshot>>> {
+  if (rows.length === 0) return [];
+  if (ctx.role !== 'super_admin' && ctx.role !== 'admin_manager') {
+    return rows.map((row) => ({ ...row }));
+  }
+
+  const map = await getClientBillingSnapshotsMap(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((row) => {
+    const snap = map.get(row.id);
+    return {
+      ...row,
+      activePackageName: snap?.activePackageName ?? null,
+      activeContractValuePaise: snap?.activeContractValuePaise ?? 0,
+      totalBilledPaise: snap?.totalBilledPaise ?? 0,
+      totalPaidPaise: snap?.totalPaidPaise ?? 0,
+      outstandingPaise: snap?.outstandingPaise ?? 0,
+    };
+  });
+}

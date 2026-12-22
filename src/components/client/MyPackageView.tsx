@@ -120,7 +120,7 @@ export function MyPackageView({
 
           <div className="rounded-xl bg-slate-50 px-4 py-3 text-right">
             <p className="text-xs text-slate-500">Agreed Net Package Fee (Non-GST)</p>
-            <p className="text-xl font-bold text-slate-900">
+            <p data-bmx-keep="true" className="bmx-amt-monthly text-xl font-bold">
               {formatInrFromPaise(activeContract.netPricePaise)}
             </p>
             {activeContract.discountPaise > 0 && (

@@ -138,17 +138,17 @@ export function ClientDashboardView({
           </div>
 
           <div className="mt-4 rounded-2xl border border-indigo-100 bg-white/80 p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Current Balance Due
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Unpaid Balance Due
+                </p>
+                <span data-bmx-keep="true" className="bmx-stat-paid bmx-amt-paid rounded-full border px-2 py-0.5 text-[10px] font-bold">
+                  {paidPct}% paid ({formatInrFromPaise(totalPaidPaise)})
+                </span>
+              </div>
+              <p data-bmx-keep="true" className="bmx-amt-unpaid tabular-nums mt-1 text-2xl font-extrabold">
+                <AnimatedNumber value={outstandingPaise} format={formatInrRounded} />
               </p>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
-                {paidPct}% settled
-              </span>
-            </div>
-            <p className="tabular-nums mt-1 text-2xl font-extrabold text-indigo-950">
-              <AnimatedNumber value={outstandingPaise} format={formatInrRounded} />
-            </p>
             <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-indigo-100/80">
               <motion.div
                 initial={{ width: 0 }}
@@ -191,9 +191,17 @@ export function ClientDashboardView({
               {activeContract ? activeContract.packageName : 'My Package & Services'}
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              {activeContract
-                ? `${activeContract.displayStatus} • ${formatInrFromPaise(activeContract.netPricePaise)} • Ends ${activeContract.endDate}`
-                : 'View package status and request services'}
+              {activeContract ? (
+                <>
+                  {activeContract.displayStatus} •{' '}
+                  <span data-bmx-keep="true" className="bmx-amt-monthly font-bold">
+                    {formatInrFromPaise(activeContract.netPricePaise)}/mo
+                  </span>{' '}
+                  • Ends {activeContract.endDate}
+                </>
+              ) : (
+                'View package status and request services'
+              )}
             </p>
           </Link>
         </MotionGlassCard>

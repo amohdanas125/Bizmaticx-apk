@@ -14,6 +14,7 @@ import {
 } from '@/modules/clients-packages/service';
 import { seedDefaultPackages } from '@/modules/clients-packages/seed-packages';
 import {
+  attachClientBillingSnapshots,
   cancelInvoice,
   createCreditNoteOrRefund,
   createInvoice,
@@ -368,5 +369,66 @@ describe('billing-payments/service (PGlite PostgreSQL)', () => {
 
     const logs = await handle.db.select().from(auditLogs);
     expect(logs.some((l) => l.action === 'credit_note.approved')).toBe(true);
+  });
+
+  it('computes Monthly, Paid, and Unpaid client billing snapshots for finance staff and hides them from employees', async () => {
+    const { ownerCtx, mgrCtx } = await setupActors();
+    const client = await createClient(handle.db, ownerCtx, {
+      businessName: 'Monthly Partial Co',
+      contactName: 'Vikram',
+      phone: '9811112222',
+    });
+
+    await assignContractToClient(handle.db, ownerCtx, {
+      clientId: client.id,
+      packageName: 'Monthly Retainer',
+      agreedPricePaise: 2_500_000,
+      discountPaise: 0,
+      durationDays: 30,
+      startDate: '2026-12-01',
+      platforms: ['Instagram'],
+      deliverables: [],
+    });
+
+    const inv = await createInvoice(handle.db, ownerCtx, {
+      clientId: client.id,
+      issueDate: '2026-12-01',
+      dueDate: '2026-12-10',
+      discountPaise: 0,
+      lineItems: [
+        {
+          description: 'Monthly Retainer',
+          itemType: 'package_fee',
+          quantity: 1,
+          unitPricePaise: 2_500_000,
+        },
+      ],
+    });
+
+    await recordPayment(handle.db, ownerCtx, {
+      clientId: client.id,
+      invoiceId: inv.id,
+      amountPaise: 1_000_000,
+      paidAt: '2026-12-05',
+      mode: 'upi',
+      reference: 'UTRPARTIAL10K',
+    });
+
+    const [ownerSnap] = await attachClientBillingSnapshots(handle.db, ownerCtx, [{ id: client.id }]);
+    expect(ownerSnap.activeContractValuePaise).toBe(2_500_000);
+    expect(ownerSnap.totalPaidPaise).toBe(1_000_000);
+    expect(ownerSnap.outstandingPaise).toBe(1_500_000);
+
+    const [mgrSnap] = await attachClientBillingSnapshots(handle.db, mgrCtx, [{ id: client.id }]);
+    expect(mgrSnap.outstandingPaise).toBe(1_500_000);
+
+    const employeeCtx: AuthContext = {
+      ...mgrCtx,
+      role: 'employee',
+    };
+    const [empSnap] = await attachClientBillingSnapshots(handle.db, employeeCtx, [{ id: client.id }]);
+    expect(empSnap.activeContractValuePaise).toBeUndefined();
+    expect(empSnap.totalPaidPaise).toBeUndefined();
+    expect(empSnap.outstandingPaise).toBeUndefined();
   });
 });

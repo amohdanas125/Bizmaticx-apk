@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getDb } from '@/db';
 import { apiError, handleRouteError } from '@/lib/api-error';
+import { attachClientBillingSnapshots } from '@/modules/billing-payments/service';
 import { requireRole } from '@/modules/identity-access/auth-server';
 import { createClient, listClients } from '@/modules/clients-packages/service';
 import { CLIENT_STATUSES } from '@/modules/clients-packages/types';
@@ -29,8 +30,10 @@ export async function GET(request: Request) {
       return apiError(422, 'VALIDATION_ERROR', 'Invalid query parameters', parsed.error.flatten());
     }
 
-    const result = await listClients(getDb(), ctx, parsed.data);
-    return Response.json({ data: result.items, pagination: result.pagination });
+    const db = getDb();
+    const result = await listClients(db, ctx, parsed.data);
+    const enriched = await attachClientBillingSnapshots(db, ctx, result.items);
+    return Response.json({ data: enriched, pagination: result.pagination });
   } catch (error) {
     return handleRouteError(error);
   }

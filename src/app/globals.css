@@ -343,6 +343,53 @@ html[data-theme-scheme="dark"] :is(main:not([data-bmx-login="true"]), [role="dia
   color: var(--bmx-on-accent-muted);
 }
 
+/* Semantic billing status colors: Monthly (Blue), Paid (Green), Unpaid (Red) */
+.bmx-amt-monthly {
+  color: #1d4ed8 !important;
+}
+.bmx-amt-paid {
+  color: #047857 !important;
+}
+.bmx-amt-unpaid {
+  color: #dc2626 !important;
+}
+
+.bmx-stat-monthly {
+  background-color: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.22);
+}
+.bmx-stat-paid {
+  background-color: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.22);
+}
+.bmx-stat-unpaid {
+  background-color: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.22);
+}
+
+html[data-theme-scheme="dark"] .bmx-amt-monthly {
+  color: #60a5fa !important;
+}
+html[data-theme-scheme="dark"] .bmx-amt-paid {
+  color: #34d399 !important;
+}
+html[data-theme-scheme="dark"] .bmx-amt-unpaid {
+  color: #f87171 !important;
+}
+
+html[data-theme-scheme="dark"] .bmx-stat-monthly {
+  background-color: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.32);
+}
+html[data-theme-scheme="dark"] .bmx-stat-paid {
+  background-color: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.32);
+}
+html[data-theme-scheme="dark"] .bmx-stat-unpaid {
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.32);
+}
+
 @keyframes bmxFadeIn {
   from {
     opacity: 0;

@@ -4,6 +4,11 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowRight, Building2, LayoutGrid, Plus, Search, Table2 } from 'lucide-react';
 import {
+  ClientFinanceSummaryStrip,
+  SendClientVoiceAlertButton,
+  triggerClientVoiceAlertRequest,
+} from '@/components/admin/ClientFinancialBadges';
+import {
   DonutShareChart,
   HorizontalBarsChart,
   MotionGlassCard,
@@ -31,6 +36,9 @@ export interface SerializedClient {
   remindersPauseReason?: string | null;
   activePackageName?: string | null;
   activeContractValuePaise?: number;
+  totalBilledPaise?: number;
+  totalPaidPaise?: number;
+  outstandingPaise?: number;
   createdAt: string;
   updatedAt?: string;
 }
@@ -79,8 +87,28 @@ export function ClientsManager({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [sendingAlertClientId, setSendingAlertClientId] = useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
-  const canCreate = currentUserRole === 'super_admin' || currentUserRole === 'admin_manager';
+  const isOwner = currentUserRole === 'super_admin';
+  const canCreate = isOwner || currentUserRole === 'admin_manager';
+
+  async function handleSendVoiceAlert(clientId: string, bizName: string) {
+    setVoiceNotice(null);
+    setVoiceError(null);
+    setSendingAlertClientId(clientId);
+    try {
+      const outcome = await triggerClientVoiceAlertRequest(clientId, bizName);
+      if (outcome.ok) {
+        setVoiceNotice(outcome.message);
+      } else {
+        setVoiceError(outcome.message);
+      }
+    } finally {
+      setSendingAlertClientId(null);
+    }
+  }
 
   const topClientBars: HorizontalBarItem[] = [...clients]
     .filter((c) => (c.activeContractValuePaise ?? 0) > 0)
@@ -385,6 +413,20 @@ export function ClientsManager({
           </div>
         </div>
 
+        {voiceError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+          >
+            {voiceError}
+          </div>
+        )}
+        {voiceNotice && (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+            {voiceNotice}
+          </div>
+        )}
+
         {clients.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-indigo-200 bg-white/50 p-8 text-center text-sm text-slate-500">
             No clients found for your account scope.
@@ -426,6 +468,16 @@ export function ClientsManager({
                         <p className="truncate text-[11px] text-slate-500">{c.billingAddress}</p>
                       )}
                     </div>
+
+                    {canCreate && (
+                      <div className="mt-3">
+                        <ClientFinanceSummaryStrip
+                          monthlyPaise={c.activeContractValuePaise ?? 0}
+                          paidPaise={c.totalPaidPaise ?? 0}
+                          unpaidPaise={c.outstandingPaise ?? 0}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 flex items-center justify-between gap-2 pt-1">
@@ -436,13 +488,23 @@ export function ClientsManager({
                     ) : (
                       <span className="text-[11px] text-slate-400">No active package</span>
                     )}
-                    <Link
-                      href={`/admin/clients/${c.id}`}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
-                    >
-                      Open
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {isOwner && (
+                        <SendClientVoiceAlertButton
+                          clientId={c.id}
+                          businessName={c.businessName}
+                          busy={sendingAlertClientId === c.id}
+                          onSend={handleSendVoiceAlert}
+                        />
+                      )}
+                      <Link
+                        href={`/admin/clients/${c.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                      >
+                        Open
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );
@@ -455,6 +517,7 @@ export function ClientsManager({
                 <tr>
                   <th className="px-4 py-3">Business</th>
                   <th className="px-4 py-3">Contact</th>
+                  {canCreate && <th className="px-4 py-3">Monthly / Paid / Unpaid</th>}
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Details</th>
                 </tr>
@@ -471,6 +534,16 @@ export function ClientsManager({
                       <p>{c.phone}</p>
                       {c.email && <p className="text-slate-500">{c.email}</p>}
                     </td>
+                    {canCreate && (
+                      <td className="px-4 py-3">
+                        <ClientFinanceSummaryStrip
+                          compact
+                          monthlyPaise={c.activeContractValuePaise ?? 0}
+                          paidPaise={c.totalPaidPaise ?? 0}
+                          unpaidPaise={c.outstandingPaise ?? 0}
+                        />
+                      </td>
+                    )}
                     <td className="px-4 py-3">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE[c.status]}`}
@@ -479,13 +552,23 @@ export function ClientsManager({
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/admin/clients/${c.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Open
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {isOwner && (
+                          <SendClientVoiceAlertButton
+                            clientId={c.id}
+                            businessName={c.businessName}
+                            busy={sendingAlertClientId === c.id}
+                            onSend={handleSendVoiceAlert}
+                          />
+                        )}
+                        <Link
+                          href={`/admin/clients/${c.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Open
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}

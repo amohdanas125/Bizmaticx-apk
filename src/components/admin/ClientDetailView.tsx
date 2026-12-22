@@ -4,6 +4,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Check, FileCheck2, PauseCircle, PlayCircle, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import {
+  ClientFinanceSummaryStrip,
+  SendClientVoiceAlertButton,
+  triggerClientVoiceAlertRequest,
+} from '@/components/admin/ClientFinancialBadges';
 import { formatInrFromPaise, getIstTodayIso } from '@/modules/clients-packages/lifecycle';
 import type {
   ContractWithDeliverables,
@@ -82,9 +87,26 @@ export function ClientDetailView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [sendingVoiceAlert, setSendingVoiceAlert] = useState(false);
 
   const isOwner = currentUserRole === 'super_admin';
   const canManage = isOwner || currentUserRole === 'admin_manager';
+
+  async function handleSendVoiceAlert(clientId: string, bizName: string) {
+    setError(null);
+    setNotice(null);
+    setSendingVoiceAlert(true);
+    try {
+      const outcome = await triggerClientVoiceAlertRequest(clientId, bizName);
+      if (outcome.ok) {
+        setNotice(outcome.message);
+      } else {
+        setError(outcome.message);
+      }
+    } finally {
+      setSendingVoiceAlert(false);
+    }
+  }
 
   function handleSelectTemplate(pkgId: string) {
     setSelectedPkgId(pkgId);
@@ -262,7 +284,27 @@ export function ClientDetailView({
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-          <h2 className="text-base font-bold text-slate-900">Client Profile</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">Client Profile</h2>
+            {isOwner && (
+              <SendClientVoiceAlertButton
+                clientId={client.id}
+                businessName={client.businessName}
+                busy={sendingVoiceAlert}
+                showLabel
+                onSend={handleSendVoiceAlert}
+              />
+            )}
+          </div>
+          {canManage && (
+            <div className="mt-3">
+              <ClientFinanceSummaryStrip
+                monthlyPaise={client.activeContractValuePaise ?? 0}
+                paidPaise={client.totalPaidPaise ?? 0}
+                unpaidPaise={client.outstandingPaise ?? 0}
+              />
+            </div>
+          )}
           <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-xs text-slate-500">Contact Person</dt>
@@ -691,7 +733,10 @@ export function ClientDetailView({
                     {c.renewalDate ? ` • Renewal: ${c.renewalDate}` : ''}
                   </p>
                   <p className="mt-1 text-sm font-semibold text-slate-900">
-                    Net Fee: {formatInrFromPaise(c.netPricePaise)}{' '}
+                    Net Fee:{' '}
+                    <span data-bmx-keep="true" className="bmx-amt-monthly font-extrabold">
+                      {formatInrFromPaise(c.netPricePaise)}
+                    </span>{' '}
                     <span className="text-xs font-normal text-slate-500">
                       (Agreed {formatInrFromPaise(c.agreedPricePaise)} − Discount{' '}
                       {formatInrFromPaise(c.discountPaise)} • Non-GST

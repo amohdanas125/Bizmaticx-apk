@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { AppDatabase } from '@/db';
 import {
   clients,
@@ -8,6 +8,7 @@ import {
   notifications,
   reminderDispatches,
 } from '@/db/schema';
+import { AppError } from '@/lib/api-error';
 import { getAppBaseUrl } from '@/lib/env';
 import { getOrCreateInvoicePayToken, buildInvoicePayUrl } from '@/modules/billing-payments/pay-token-store';
 import { formatInrFromPaise, getIstTodayIso } from '@/modules/clients-packages/lifecycle';
@@ -884,4 +885,105 @@ export async function dispatchIssuedInvoiceNotification(
   }
 
   return { pushSentCount: pushRes.sent, voiceTriggered: triggerVoiceAlert };
+}
+
+/**
+ * Triggers an immediate manual payment voice alert from Super Admin to all active
+ * portal logins and registered devices (Web Push + Android FCM voice channel) for a client.
+ */
+export async function sendManualClientVoiceAlert(
+  db: AppDatabase,
+  params: {
+    clientId: string;
+    actorUserId: string;
+  },
+): Promise<{
+  clientId: string;
+  businessName: string;
+  clientUsersCount: number;
+  pushSentCount: number;
+  outstandingPaise: number;
+}> {
+  const [client] = await db.select().from(clients).where(eq(clients.id, params.clientId)).limit(1);
+  if (!client) {
+    throw new AppError(404, 'NOT_FOUND', 'Client not found');
+  }
+
+  const clientUserIds = await resolveClientPortalUserIds(db, client.id);
+  if (clientUserIds.length === 0) {
+    throw new AppError(
+      422,
+      'VALIDATION_ERROR',
+      `No active client portal login found for ${client.businessName}. Create a client user login first.`,
+    );
+  }
+
+  const openInvoices = await db
+    .select({
+      id: invoices.id,
+      invoiceNo: invoices.invoiceNo,
+      outstandingPaise: invoices.outstandingPaise,
+    })
+    .from(invoices)
+    .where(and(eq(invoices.clientId, client.id), inArray(invoices.status, ['issued', 'partially_paid'])))
+    .orderBy(asc(invoices.dueDate));
+
+  const totalOutstandingPaise = openInvoices.reduce(
+    (sum, inv) => sum + Math.max(0, inv.outstandingPaise),
+    0,
+  );
+  const earliestOpen = openInvoices.find((inv) => inv.outstandingPaise > 0) ?? null;
+
+  let targetUrl = '/my-payments';
+  if (earliestOpen) {
+    const payToken = await getOrCreateInvoicePayToken(db, earliestOpen.id, client.id);
+    targetUrl = `/pay/${payToken}`;
+  }
+
+  const amountLabel =
+    totalOutstandingPaise > 0 ? ` (${formatInrFromPaise(totalOutstandingPaise)} due)` : '';
+  const title = earliestOpen
+    ? `Payment Alert: ${earliestOpen.invoiceNo}`
+    : `Payment Alert: ${client.businessName}`;
+  const body = `BizmaticX ke payment ka time ho chuka hai${amountLabel}. Kripya payment poora karein.`;
+
+  await db.insert(notifications).values(
+    clientUserIds.map((uid) => ({
+      userId: uid,
+      type: 'payment_due',
+      title,
+      body,
+    })),
+  );
+
+  const pushRes = await sendWebPushToUsers(db, clientUserIds, {
+    title,
+    body,
+    url: targetUrl,
+    tag: `manual-voice-${client.id}-${Date.now()}`,
+    soundCue: 'payment',
+    voiceCue: 'payment_due',
+  });
+
+  await recordAuditLog(db, {
+    actorUserId: params.actorUserId,
+    action: 'client.manual_voice_alert',
+    entityType: 'client',
+    entityId: client.id,
+    afterJson: {
+      businessName: client.businessName,
+      clientUsersCount: clientUserIds.length,
+      pushSentCount: pushRes.sent,
+      outstandingPaise: totalOutstandingPaise,
+      targetUrl,
+    },
+  });
+
+  return {
+    clientId: client.id,
+    businessName: client.businessName,
+    clientUsersCount: clientUserIds.length,
+    pushSentCount: pushRes.sent,
+    outstandingPaise: totalOutstandingPaise,
+  };
 }

@@ -551,12 +551,14 @@ export function InvoicesManager({
                     <div>Due: {inv.dueDate}</div>
                   </td>
                   <td className="px-4 py-3 text-xs">
-                    <div className="font-semibold text-slate-900">
+                    <div data-bmx-keep="true" className="bmx-amt-monthly font-bold">
                       {formatInrFromPaise(inv.totalPaise)}
                     </div>
-                    <div className="text-slate-500">Paid: {formatInrFromPaise(inv.paidPaise)}</div>
+                    <div data-bmx-keep="true" className="bmx-amt-paid font-semibold">
+                      Paid: {formatInrFromPaise(inv.paidPaise)}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 font-semibold text-slate-900">
+                  <td data-bmx-keep="true" className="bmx-amt-unpaid px-4 py-3 font-bold">
                     {formatInrFromPaise(inv.outstandingPaise)}
                   </td>
                   <td className="px-4 py-3">

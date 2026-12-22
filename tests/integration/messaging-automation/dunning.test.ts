@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { reminderDispatches } from '@/db/schema';
+import { auditLogs, notifications, reminderDispatches } from '@/db/schema';
 import {
   completePublicSandboxPaymentByToken,
   createPublicGatewayOrderByToken,
@@ -22,6 +22,7 @@ import {
 import {
   dispatchIssuedInvoiceNotification,
   runAutomatedPaymentDunning,
+  sendManualClientVoiceAlert,
 } from '@/modules/messaging-automation/dunning';
 import { getIstTodayIso } from '@/modules/clients-packages/lifecycle';
 import { seedDefaultMessageTemplates } from '@/modules/messaging-automation/service';
@@ -291,6 +292,43 @@ describe('messaging-automation/dunning & public pay portal (PGlite PostgreSQL)',
       actorUserId: ownerCtx.userId,
     });
     expect(futureRes.voiceTriggered).toBe(false);
+
+    // Super Admin 1-click bell sends immediate payment voice notification & audit log
+    const manualAlert = await sendManualClientVoiceAlert(handle.db, {
+      clientId: client.id,
+      actorUserId: ownerCtx.userId,
+    });
+    expect(manualAlert.clientId).toBe(client.id);
+    expect(manualAlert.clientUsersCount).toBe(1);
+    expect(manualAlert.outstandingPaise).toBe(500000);
+
+    const clientNotifs = await handle.db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, clientCtx.userId));
+    expect(
+      clientNotifs.some(
+        (n) =>
+          n.type === 'payment_due' &&
+          n.body.includes('BizmaticX ke payment ka time ho chuka hai'),
+      ),
+    ).toBe(true);
+
+    const auditRows = await handle.db.select().from(auditLogs);
+    expect(auditRows.some((a) => a.action === 'client.manual_voice_alert')).toBe(true);
+
+    // Client without an active portal login yields clear 422 NO_CLIENT_LOGIN error
+    const noLoginClient = await createClient(handle.db, ownerCtx, {
+      businessName: 'No Login Studio',
+      contactName: 'No Portal',
+      phone: '9800009999',
+    });
+    await expect(
+      sendManualClientVoiceAlert(handle.db, {
+        clientId: noLoginClient.id,
+        actorUserId: ownerCtx.userId,
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
 
     const removed = await removePushSubscription(
       handle.db,

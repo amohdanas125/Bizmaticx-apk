@@ -434,7 +434,7 @@ export function DashboardChartsBand(props: AdminDashboardVisualProps) {
                   <AnimatedNumber
                     value={displayBilledPaise}
                     format={formatInrRounded}
-                    className="tabular-nums truncate text-lg font-extrabold text-slate-900 sm:text-2xl"
+                    className="bmx-amt-monthly tabular-nums truncate text-lg font-extrabold sm:text-2xl"
                   />
                   {billedDeltaPct !== null && (
                     <span
@@ -453,7 +453,7 @@ export function DashboardChartsBand(props: AdminDashboardVisualProps) {
                     </span>
                   )}
                 </div>
-                <p className="mt-1 truncate text-[11px] text-slate-500">
+                <p data-bmx-keep="true" className="bmx-amt-paid mt-1 truncate text-[11px] font-semibold">
                   Collected: {formatInrFromPaise(displayCollectedPaise)}
                 </p>
               </div>
@@ -520,7 +520,7 @@ export function DashboardChartsBand(props: AdminDashboardVisualProps) {
                   <AnimatedNumber
                     value={displayOutstandingPaise}
                     format={formatInrRounded}
-                    className="tabular-nums truncate text-lg font-extrabold text-indigo-950 sm:text-2xl"
+                    className="bmx-amt-unpaid tabular-nums truncate text-lg font-extrabold sm:text-2xl"
                   />
                   <span className="inline-flex shrink-0 rounded-full border border-indigo-200/80 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                     {Math.max(0, 100 - displayCollectionPct)}% due

@@ -253,19 +253,19 @@ export function MyPaymentsView({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs text-slate-500">Total Billed (Non-GST)</p>
-          <p className="mt-1 text-xl font-bold text-slate-900">
+          <p data-bmx-keep="true" className="bmx-amt-monthly mt-1 text-xl font-bold">
             {formatInrFromPaise(totalBilledPaise)}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs text-slate-500">Total Paid</p>
-          <p className="mt-1 text-xl font-bold text-emerald-700">
+          <p data-bmx-keep="true" className="bmx-amt-paid mt-1 text-xl font-bold">
             {formatInrFromPaise(totalPaidPaise)}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs text-slate-500">Outstanding Balance</p>
-          <p className="mt-1 text-xl font-bold text-amber-700">
+          <p className="text-xs text-slate-500">Unpaid / Outstanding</p>
+          <p data-bmx-keep="true" className="bmx-amt-unpaid mt-1 text-xl font-bold">
             {formatInrFromPaise(outstandingPaise)}
           </p>
         </div>
@@ -327,7 +327,7 @@ export function MyPaymentsView({
 
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-[11px] text-[var(--bmx-ink-muted)]">Paid Amount</span>
-                      <span className="tabular-nums text-sm font-extrabold text-[var(--bmx-ink)]">
+                      <span data-bmx-keep="true" className="bmx-amt-paid tabular-nums text-sm font-extrabold">
                         {formatInrFromPaise(inv.paidPaise)}
                       </span>
                     </div>
@@ -537,10 +537,10 @@ export function MyPaymentsView({
                       <td className="px-4 py-3 text-xs text-slate-600">
                         {inv.issueDate} • Due {inv.dueDate}
                       </td>
-                      <td className="px-4 py-3 text-xs font-semibold text-slate-900">
+                      <td data-bmx-keep="true" className="bmx-amt-monthly px-4 py-3 text-xs font-bold">
                         {formatInrFromPaise(inv.totalPaise)}
                       </td>
-                      <td className="px-4 py-3 text-xs font-semibold text-slate-900">
+                      <td data-bmx-keep="true" className="bmx-amt-unpaid px-4 py-3 text-xs font-bold">
                         {formatInrFromPaise(inv.outstandingPaise)}
                       </td>
                       <td className="px-4 py-3 text-xs capitalize text-slate-700">

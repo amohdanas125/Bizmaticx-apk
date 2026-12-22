@@ -427,14 +427,17 @@ export function PaymentsManager({
             Receivables Aging Report (as of {aging.asOfIstDate} IST)
           </h2>
           <p className="text-sm font-bold text-slate-900">
-            Total Outstanding: {formatInrFromPaise(aging.totalOutstandingPaise)}
+            Total Unpaid:{' '}
+            <span data-bmx-keep="true" className="bmx-amt-unpaid font-extrabold">
+              {formatInrFromPaise(aging.totalOutstandingPaise)}
+            </span>
           </p>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {aging.buckets.map((b) => (
             <div key={b.bucket} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-xs font-medium text-slate-500">{b.label}</p>
-              <p className="mt-1 text-lg font-bold text-slate-900">
+              <p data-bmx-keep="true" className="bmx-amt-unpaid mt-1 text-lg font-bold">
                 {formatInrFromPaise(b.outstandingPaise)}
               </p>
               <p className="text-xs text-slate-500">{b.invoiceCount} open invoices</p>
@@ -474,8 +477,10 @@ export function PaymentsManager({
                     <span className="font-semibold uppercase text-slate-800">{p.mode}</span>
                     {p.reference && <div className="font-mono text-slate-500">{p.reference}</div>}
                   </td>
-                  <td className="px-4 py-3 font-semibold text-slate-900">
-                    {formatInrFromPaise(p.amountPaise)}{' '}
+                  <td className="px-4 py-3 font-semibold">
+                    <span data-bmx-keep="true" className="bmx-amt-paid font-bold">
+                      {formatInrFromPaise(p.amountPaise)}
+                    </span>{' '}
                     <span className="ml-1 text-xs font-normal text-slate-500">({p.status})</span>
                   </td>
                   <td className="px-4 py-3 text-right">

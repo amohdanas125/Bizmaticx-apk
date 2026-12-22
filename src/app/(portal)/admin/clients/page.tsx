@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ClientsManager } from '@/components/admin/ClientsManager';
 import { getDb } from '@/db';
+import { attachClientBillingSnapshots } from '@/modules/billing-payments/service';
 import { listClients, listContracts } from '@/modules/clients-packages/service';
 import { requirePortalAuth } from '@/modules/identity-access/auth-server';
 
@@ -19,20 +20,16 @@ export default async function AdminClientsPage() {
     canSeeFinance ? listContracts(db, ctx) : Promise.resolve([]),
   ]);
 
-  const activeContracts = contractsList.filter(
-    (c) => c.approvalStatus === 'approved' && c.lifecycleStatus === 'active',
-  );
+  const enriched = await attachClientBillingSnapshots(db, ctx, res.items);
+  const serialized = enriched.map((c) => ({
+    ...c,
+    createdAt: c.createdAt.toISOString(),
+    updatedAt: c.updatedAt.toISOString(),
+  }));
 
-  const clientValueMap = new Map<string, { packageName: string; netPricePaise: number }>();
   const tierTotals = new Map<string, number>();
-
-  for (const ct of activeContracts) {
-    const prev = clientValueMap.get(ct.clientId);
-    clientValueMap.set(ct.clientId, {
-      packageName: prev ? `${prev.packageName} + ${ct.packageName}` : ct.packageName,
-      netPricePaise: (prev?.netPricePaise ?? 0) + ct.netPricePaise,
-    });
-
+  for (const ct of contractsList) {
+    if (ct.approvalStatus !== 'approved' || ct.lifecycleStatus !== 'active') continue;
     const lower = ct.packageName.toLowerCase();
     const tierKey = lower.includes('dominate')
       ? 'Dominate'
@@ -43,17 +40,6 @@ export default async function AdminClientsPage() {
           : 'Custom';
     tierTotals.set(tierKey, (tierTotals.get(tierKey) ?? 0) + ct.netPricePaise);
   }
-
-  const serialized = res.items.map((c) => {
-    const activeInfo = clientValueMap.get(c.id);
-    return {
-      ...c,
-      activePackageName: activeInfo?.packageName ?? null,
-      activeContractValuePaise: activeInfo?.netPricePaise ?? 0,
-      createdAt: c.createdAt.toISOString(),
-      updatedAt: c.updatedAt.toISOString(),
-    };
-  });
 
   const tierBreakdown = Array.from(tierTotals.entries()).map(([label, valuePaise]) => ({
     label,

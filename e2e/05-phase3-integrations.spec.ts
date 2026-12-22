@@ -50,6 +50,27 @@ test.describe('E2E: Phase 3 Integrations (Online Payment Gateway, Reminders Queu
     await page.getByRole('button', { name: 'Generate & Issue Invoice' }).click();
     await expect(page.getByText(/Invoice BMX-\d{4}-\d+ issued\./)).toBeVisible();
 
+    // Verify /admin/clients displays Monthly (Blue), Paid (Green), Unpaid (Red) & Super Admin Bell Voice Alert
+    await page.goto('/admin/clients');
+    const monthlyAmt = page.locator('.bmx-amt-monthly').first();
+    const paidAmt = page.locator('.bmx-amt-paid').first();
+    const unpaidAmt = page.locator('.bmx-amt-unpaid').first();
+    await expect(monthlyAmt).toBeVisible();
+    await expect(paidAmt).toBeVisible();
+    await expect(unpaidAmt).toBeVisible();
+    const colorCheck = await page.evaluate(() => {
+      const m = getComputedStyle(document.querySelector('.bmx-amt-monthly')!).color;
+      const p = getComputedStyle(document.querySelector('.bmx-amt-paid')!).color;
+      const u = getComputedStyle(document.querySelector('.bmx-amt-unpaid')!).color;
+      return { m, p, u };
+    });
+    expect(colorCheck.m).not.toBe(colorCheck.p);
+    expect(colorCheck.p).not.toBe(colorCheck.u);
+    expect(colorCheck.m).not.toBe(colorCheck.u);
+
+    await page.getByRole('button', { name: 'Send voice payment alert to E2E Zenith Retail' }).click();
+    await expect(page.getByText(/Voice payment alert sent to E2E Zenith Retail|Payment voice notification sent to E2E Zenith Retail/)).toBeVisible();
+
     // 2. Module 11: Reminders Queue — Generate automated draft & Approve & Send
     await page.goto('/admin/reminders');
     await page.getByRole('button', { name: 'Generate Due Drafts' }).click();
@@ -100,6 +121,10 @@ test.describe('E2E: Phase 3 Integrations (Online Payment Gateway, Reminders Queu
     // 4. Client logs in: sees Ads Performance on /my-reports & completes online payment on /my-payments
     await logoutViaUi(page);
     await loginTempPasswordViaUi(page, 'e2e_zenith_client', 'ZenithTemp!2026', 'ZenithPass!2026');
+
+    // Non-super-admin cannot invoke Super Admin client voice alert endpoint
+    const blockedBellRes = await page.request.post(`/api/clients/${zenithClientId}/voice-alert`);
+    expect(blockedBellRes.status()).toBe(403);
 
     await page.goto('/my-reports');
     await expect(page.getByText('Zenith Winter Lead Gen').first()).toBeVisible();

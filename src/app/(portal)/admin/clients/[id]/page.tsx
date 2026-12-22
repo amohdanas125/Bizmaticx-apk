@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { ClientDetailView } from '@/components/admin/ClientDetailView';
 import { getDb } from '@/db';
 import { AppError } from '@/lib/api-error';
+import { attachClientBillingSnapshots } from '@/modules/billing-payments/service';
 import { getClientDetail, listPackages } from '@/modules/clients-packages/service';
 import { requirePortalAuth } from '@/modules/identity-access/auth-server';
 import { listUsersByAdmin } from '@/modules/identity-access/service';
@@ -46,8 +47,10 @@ export default async function ClientDetailPage({
       ])
     : [[], []];
 
+  const [enrichedClient] = await attachClientBillingSnapshots(db, ctx, [detail.client]);
+
   const serializedClient = {
-    ...detail.client,
+    ...enrichedClient,
     createdAt: detail.client.createdAt.toISOString(),
     updatedAt: detail.client.updatedAt.toISOString(),
   };
