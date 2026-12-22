@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getDb } from '@/db';
 import { apiError, handleRouteError } from '@/lib/api-error';
+import { resolveRequestBaseUrl } from '@/lib/env';
 import {
   completePublicSandboxPaymentByToken,
   createPublicGatewayOrderByToken,
@@ -40,7 +41,12 @@ export async function POST(
 
     const db = getDb();
     if (parsed.data.action === 'create_order') {
-      const session = await createPublicGatewayOrderByToken(db, token, parsed.data.amountPaise);
+      const session = await createPublicGatewayOrderByToken(
+        db,
+        token,
+        parsed.data.amountPaise,
+        resolveRequestBaseUrl(request),
+      );
       return Response.json({ data: session }, { status: 201 });
     }
     if (parsed.data.action === 'sandbox_complete') {

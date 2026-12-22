@@ -192,6 +192,7 @@ export async function createPublicGatewayOrderByToken(
   db: AppDatabase,
   rawToken: string,
   requestedAmountPaise?: number,
+  appBaseUrl?: string,
 ) {
   const { invRow, clientRow } = await resolvePublicContextByToken(db, rawToken);
   if (invRow.status !== 'issued' && invRow.status !== 'partially_paid') {
@@ -212,7 +213,7 @@ export async function createPublicGatewayOrderByToken(
     invRow.approvedBy ?? invRow.createdBy,
   );
 
-  const baseUrl = getAppBaseUrl();
+  const baseUrl = appBaseUrl || getAppBaseUrl();
   const providerOrder = await createProviderGatewayOrder({
     amountPaise,
     currency: 'INR',

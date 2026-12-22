@@ -105,7 +105,7 @@ export async function listGatewayOrders(
 export async function createGatewayOrder(
   db: AppDatabase,
   ctx: AuthContext,
-  input: { invoiceId: string; amountPaise?: number },
+  input: { invoiceId: string; amountPaise?: number; appBaseUrl?: string },
 ): Promise<GatewayCheckoutSession> {
   assertHasRole(ctx, ['client', 'super_admin', 'admin_manager']);
 
@@ -145,7 +145,7 @@ export async function createGatewayOrder(
     );
   }
 
-  const baseUrl = getAppBaseUrl();
+  const baseUrl = input.appBaseUrl || getAppBaseUrl();
   const providerOrder = await createProviderGatewayOrder({
     amountPaise,
     currency: 'INR',

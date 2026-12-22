@@ -13,6 +13,7 @@ test.describe('E2E: Mobile Viewport Usability (360x740)', () => {
   }) => {
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'BizmaticX Portal' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Services & Pricing' })).toBeVisible();
 
     const loginOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 2,
@@ -66,6 +67,7 @@ test.describe('E2E: Mobile Viewport Usability (360x740)', () => {
       '/admin/reminders',
       '/admin/reports',
       '/admin/theme',
+      '/policies',
     ]) {
       await page.goto(mobilePath);
       const hasOverflow = await page.evaluate(

@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BellRing, Clapperboard, Lock, Sparkles, TrendingUp } from 'lucide-react';
 import { LoginForm } from '@/components/auth/LoginForm';
@@ -107,9 +108,33 @@ export default async function LoginPage() {
       </section>
 
       {/* Right Frosted Glass Authentication Canvas */}
-      <section className="flex flex-1 items-center justify-center px-2 py-8 sm:px-6 lg:col-span-6 lg:py-10">
+      <section className="flex flex-1 flex-col items-center justify-center px-2 py-8 sm:px-6 lg:col-span-6 lg:py-10">
         <div className="w-full max-w-md bmx-animate-in">
           <LoginForm initialStep={initialStep} initialUsername={ctx?.username ?? ''} />
+          <nav
+            aria-label="Legal and support links"
+            className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-500"
+          >
+            <Link href="/policies#services" className="hover:underline">
+              Services &amp; Pricing
+            </Link>
+            <span>•</span>
+            <Link href="/policies#terms" className="hover:underline">
+              Terms
+            </Link>
+            <span>•</span>
+            <Link href="/policies#privacy" className="hover:underline">
+              Privacy
+            </Link>
+            <span>•</span>
+            <Link href="/policies#refund" className="hover:underline">
+              Refund Policy
+            </Link>
+            <span>•</span>
+            <Link href="/policies#contact" className="hover:underline">
+              Contact Us
+            </Link>
+          </nav>
         </div>
       </section>
     </main>

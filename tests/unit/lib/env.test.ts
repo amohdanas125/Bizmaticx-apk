@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getPaymentGatewayEnv, normalizePostgresSslMode } from '@/lib/env';
+import { getPaymentGatewayEnv, normalizePostgresSslMode, resolveRequestBaseUrl } from '@/lib/env';
 
 describe('normalizePostgresSslMode', () => {
   afterEach(() => {
@@ -56,5 +56,15 @@ describe('normalizePostgresSslMode', () => {
     expect(prod.provider).toBe('cashfree');
     expect(prod.environment).toBe('production');
     expect(prod.apiBaseUrl).toBe('https://api.cashfree.com/pg');
+
+    const reqApp = new Request('http://localhost/api/test', {
+      headers: { host: 'app.bizmaticx.in' },
+    });
+    expect(resolveRequestBaseUrl(reqApp)).toBe('https://app.bizmaticx.in');
+
+    const reqSpoof = new Request('http://localhost/api/test', {
+      headers: { host: 'evil.attacker.com' },
+    });
+    expect(resolveRequestBaseUrl(reqSpoof)).toBe('http://localhost:3000');
   });
 });

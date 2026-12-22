@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import {
   CheckCircle2,
   Clock,
@@ -565,6 +566,28 @@ export function PublicPayInvoiceView({
           )}
         </div>
       )}
+
+      <footer className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 text-[11px] text-slate-500">
+        <Link href="/policies#services" className="hover:underline">
+          Services &amp; INR Pricing
+        </Link>
+        <span>•</span>
+        <Link href="/policies#terms" className="hover:underline">
+          Terms
+        </Link>
+        <span>•</span>
+        <Link href="/policies#privacy" className="hover:underline">
+          Privacy
+        </Link>
+        <span>•</span>
+        <Link href="/policies#refund" className="hover:underline">
+          Refund Policy
+        </Link>
+        <span>•</span>
+        <Link href="/policies#contact" className="hover:underline">
+          Contact Us
+        </Link>
+      </footer>
     </div>
   );
 }

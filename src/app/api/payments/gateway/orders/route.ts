@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getDb } from '@/db';
 import { apiError, handleRouteError } from '@/lib/api-error';
+import { resolveRequestBaseUrl } from '@/lib/env';
 import { requireRole } from '@/modules/identity-access/auth-server';
 import { createGatewayOrder, listGatewayOrders } from '@/modules/payment-gateway/service';
 import { CreateGatewayOrderSchema } from '@/modules/payment-gateway/validators';
@@ -40,7 +41,10 @@ export async function POST(request: Request) {
       return apiError(422, 'VALIDATION_ERROR', 'Invalid gateway order payload', parsed.error.flatten());
     }
 
-    const session = await createGatewayOrder(getDb(), ctx, parsed.data);
+    const session = await createGatewayOrder(getDb(), ctx, {
+      ...parsed.data,
+      appBaseUrl: resolveRequestBaseUrl(request),
+    });
     return Response.json({ data: session }, { status: 201 });
   } catch (error) {
     return handleRouteError(error);

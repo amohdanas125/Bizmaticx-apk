@@ -111,6 +111,8 @@ export function getCronSecret(): string | null {
   return process.env.CRON_SECRET?.trim() || null;
 }
 
+const TRUSTED_PORTAL_HOSTS = new Set(['app.bizmaticx.in', 'bizmaticx-apk-theta.vercel.app']);
+
 export function getAppBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (raw) return raw.replace(/\/+$/, '');
@@ -119,6 +121,19 @@ export function getAppBaseUrl(): string {
   const vercelUrl = process.env.VERCEL_URL?.trim();
   if (vercelUrl) return `https://${vercelUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
   return 'http://localhost:3000';
+}
+
+export function resolveRequestBaseUrl(request?: Request): string {
+  const configured = getAppBaseUrl();
+  if (!request) return configured;
+
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase();
+  const rawHost = forwardedHost || request.headers.get('host')?.trim().toLowerCase() || '';
+  const hostname = rawHost.split(':')[0];
+  if (hostname && TRUSTED_PORTAL_HOSTS.has(hostname)) {
+    return `https://${hostname}`;
+  }
+  return configured;
 }
 
 export interface FirebaseMessagingEnv {
